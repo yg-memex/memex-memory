@@ -11,3 +11,5 @@ _shot.db-*
 .edges/
 demo/*.db-shm
 demo/*.db-wal
+
+panel/*.png
