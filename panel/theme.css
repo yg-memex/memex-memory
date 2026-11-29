@@ -78,10 +78,13 @@
 :root[data-theme="light"] #reader .box{background:#fff;color:var(--text);border-color:rgba(11,111,150,.35);
   box-shadow:0 1px 2px rgba(20,30,50,.06),0 24px 80px rgba(20,30,50,.18)}
 /* 切换按钮（固定右下，所有页共用） */
-#themeBtn{position:fixed;right:16px;bottom:16px;z-index:90;font:500 11px/1 var(--mono,monospace);
-  letter-spacing:.06em;padding:8px 11px;border-radius:2px;cursor:pointer;
-  background:var(--panel);color:var(--dim);border:1px solid var(--line2);opacity:.85}
-#themeBtn:hover{opacity:1;color:var(--accent);border-color:rgba(11,111,150,.45)}
+#themeBtn{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;
+  padding:0;border-radius:50%;cursor:pointer;background:transparent;color:var(--dim);
+  border:1px solid var(--line2);transition:color .15s,border-color .15s,background .15s}
+#themeBtn svg{display:block}
+#themeBtn.in-nav{margin-left:auto;flex:0 0 auto;align-self:center}
+#themeBtn.fixed{position:fixed;right:16px;top:13px;z-index:90;background:var(--panel)}
+#themeBtn:hover{color:var(--accent);border-color:rgba(11,111,150,.45)}
 #themeBtn:focus-visible{outline:2px solid var(--edge,#7d8aa0);outline-offset:2px}
 
 /* ---- DSH 接入补充：审核页白话卡片的类（豆包交付时 main 上还是旧版，未覆盖） ---- */
@@ -104,3 +107,5 @@
 :root[data-theme="light"] #left .lbl,
 :root[data-theme="light"] .kv .k{color:#5b6678}
 :root[data-theme="light"] #hud{color:#5b6678}
+#themeBtn.in-bar{margin-left:8px;flex:0 0 auto;align-self:center}
+#themeBtn.in-head{margin-left:0;margin-right:2px;flex:0 0 auto}
