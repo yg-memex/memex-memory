@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>memex 面板 · 来源（谁在写、写了什么、哪些待批）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%237ee2a8'/%3E%3C/svg%3E">
+<style>
+  /* 同 index.html 一套设计系统。本页只读：不写库、不提供审批动作（审批在 pending.html）。 */
+  :root{
+    --bg:#04070c; --panel:rgba(7,12,21,.82); --panel2:rgba(12,20,33,.6);
+    --line:rgba(122,190,255,.15); --line2:rgba(122,190,255,.08);
+    --fg:#eaf3ff; --muted:#8fa3ba; --dim:#8fa3ba;
+    --accent:#57e0ff; --ok:#7ee2a8; --warn:#ffc46b; --warnbg:rgba(255,196,107,.08); --bad:#ff8f8f;
+    --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace;
+    --serif:"Noto Serif SC",Georgia,"Songti SC",serif;
+    --sans:"Noto Sans SC","Microsoft YaHei UI","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:
+    radial-gradient(1100px 700px at 62% 30%,rgba(24,64,100,.5),transparent 62%),
+    radial-gradient(700px 500px at 10% 90%,rgba(76,54,140,.3),transparent 60%),
+    var(--bg);color:var(--fg);font:13.5px/1.65 var(--sans);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+    background-image:linear-gradient(rgba(122,190,255,.05) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(122,190,255,.05) 1px,transparent 1px);
+    background-size:64px 64px;mask-image:radial-gradient(70% 60% at 50% 40%,#000 30%,transparent 85%)}
+  header,main,footer{position:relative;z-index:1}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  header{background:linear-gradient(180deg,rgba(4,7,12,.94),rgba(4,7,12,.78));backdrop-filter:blur(8px);
+         border-bottom:1px solid var(--line);padding:14px 20px 12px;position:sticky;top:0;z-index:9}
+  h1{margin:0 0 8px;font:700 20px/1.2 var(--serif);letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  h1 small{font:500 10.5px/1.5 var(--mono);letter-spacing:.08em;color:var(--dim)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:2px;padding:4px 8px;
+        font:500 11px/1.6 var(--mono);letter-spacing:.03em;color:var(--dim);text-decoration:none}
+  .chip b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+  .chip.ok{background:rgba(126,226,168,.08);border-color:rgba(126,226,168,.35);color:var(--ok)}
+  .chip.warn{background:var(--warnbg);border-color:rgba(255,196,107,.4);color:var(--warn)}
+  button.chip{cursor:pointer;font-family:var(--mono)}
+  button.chip:hover{border-color:rgba(87,224,255,.45);color:var(--accent)}
+  main{padding:16px 20px 40px;max-width:1180px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:14px 16px;margin-bottom:14px;backdrop-filter:blur(8px)}
+  section h2{margin:0 0 10px;font:600 11px/1.5 var(--mono);letter-spacing:.14em;color:var(--dim);
+             display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  section h2::before{content:"";width:14px;height:1px;background:var(--accent);opacity:.7;align-self:center}
+  .hint{color:var(--dim);font-size:12px}
+  .err{color:var(--bad);font-size:12.5px}
+  a{color:var(--accent)}
+  code{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px solid var(--line2);padding:1px 5px;border-radius:2px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px}
+  .kpi .k{font:500 10.5px/1.5 var(--mono);letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+  .kpi .v{font:700 26px/1.2 var(--serif);font-variant-numeric:tabular-nums;margin:2px 0 0}
+  .kpi .s{font:11px/1.5 var(--mono);color:var(--dim);margin-top:2px}
+  .kpi.warn{border-color:rgba(255,196,107,.4);background:var(--warnbg)}
+  .kpi.warn .v{color:var(--warn)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;font:500 10.5px/1.5 var(--mono);letter-spacing:.08em;color:var(--dim);
+     border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+  td{border-bottom:1px solid var(--line2);padding:7px 8px;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td.num,td.t{font-family:var(--mono);font-size:11.5px;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+  td.txt{max-width:640px}
+  .st{font:500 10.5px/1.6 var(--mono);letter-spacing:.04em;padding:1px 6px;border-radius:2px;
+      border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+  .st.active{color:var(--ok);border-color:rgba(126,226,168,.45);background:rgba(126,226,168,.08)}
+  .st.pending{color:var(--warn);border-color:rgba(255,196,107,.45);background:var(--warnbg)}
+  .st.archived,.st.superseded{color:var(--dim);border-style:dashed}
+  .empty{padding:16px 2px;color:var(--dim);font-size:12.5px}
+  .banner{background:var(--warnbg);border:1px solid rgba(255,196,107,.4);border-radius:2px;
+          padding:10px 12px;color:var(--warn);font-size:12.5px;margin-bottom:14px}
+  .banner b{color:#ffd9a0}
+  /* 导入提醒用信息色：它不是「要你马上处理」，是「有这么回事」 */
+  .banner.info{background:rgba(87,224,255,.06);border-color:rgba(87,224,255,.28);color:var(--muted)}
+  .banner.info b{color:#bfe9ff}
+  .banner .cmd{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .banner .rel{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+  .entry{background:var(--panel2);border:1px solid var(--line2);border-radius:2px;padding:10px 12px}
+  .entry .n{font:600 12.5px/1.4 var(--sans)}
+  .entry .tag{font:500 10px/1.6 var(--mono);letter-spacing:.06em;color:var(--dim);
+              border:1px dashed var(--line);border-radius:2px;padding:0 5px;margin-left:6px}
+  .entry .d{font:11.5px/1.6 var(--mono);color:var(--dim);margin-top:4px}
+  footer{padding:0 20px 28px;max-width:1180px;color:var(--dim);font-size:11.5px;line-height:1.7}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>来源 <small>memex · 谁在写、写了什么、哪些还等你批准</small></h1>
+  <div class="chips">
+    <a class="chip" href="/">← 回面板</a>
+    <a class="chip" href="/panel/import.html">去导入 →</a>
+    <a class="chip" href="/panel/pending.html">去审核 →</a><a class="chip" href="/panel/auto.html">自动入库 →</a><a class="chip" href="/panel/proposals.html">整理建议 →</a>
+    <a class="chip" href="/panel/about.html">数字透明卡 →</a>
+    <button class="chip" type="button" id="reloadBtn">刷新</button>
+    <span class="chip" id="updChip">读取中…</span>
+  </div>
+</header>
+
+<main>
+  <div id="banner"></div>
+  <div id="remind"></div>
+
+  <div class="kpis">
+    <div class="kpi" id="kpiPend">
+      <div class="k">待批准</div>
+      <div class="v" id="pendN">—</div>
+      <div class="s" id="pendS">status=pending</div>
+    </div>
+    <div class="kpi">
+      <div class="k">最近导入</div>
+      <div class="v" id="impN">—</div>
+      <div class="s" id="impS">source=import</div>
+    </div>
+    <div class="kpi">
+      <div class="k">上次写入</div>
+      <div class="v" id="lastT" style="font-size:15px">—</div>
+      <div class="s" id="lastS">最近一条 import / 手动</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>① 最近导入 <span class="hint" id="impHdr">按写入时间倒序，最多 15 条</span></h2>
+    <div id="impBody"><div class="empty">读取中…</div></div>
+  </section>
+
+  <section>
+    <h2>② 四个写入入口 <span class="hint">DSH 插件 / Hermes MCP / AstrBot 桥 / 手动</span>
+        <span class="hint" id="entrySrc">GET /sources?days=7</span></h2>
+    <div id="entryBody" class="grid2"></div>
+    <div class="hint" id="otherAgents" style="margin-top:10px"></div>
+    <div class="hint" id="entryNote" style="margin-top:10px"></div>
+  </section>
+
+  <section>
+    <h2>③ 库内来源分布 <span class="hint" id="srcHdr">最近 200 条（含各状态）按 <code>memories.source</code> 分组</span></h2>
+    <div id="srcBody"><div class="empty">读取中…</div></div>
+    <div class="hint" style="margin-top:8px">
+      <code>source</code> 是「这条怎么写进来的」（distill / hermes-* / import / 笔记路径…），
+      不等于「哪个入口」—— 入口看 ②（<code>GET /sources</code> 按 <code>memory_changes.agent</code> 聚合）。
+    </div>
+  </section>
+</main>
+
+<footer>
+  只读页：本页不发任何写请求（<code>GET /memories</code>、<code>GET /stats</code>、<code>GET /sources</code>）·
+  审批动作在 <a href="/panel/pending.html">待批准</a> 页 ·
+  计数不做本地缓存，每次进页面现取，60 秒自动刷新一次。<br>
+  顶部「导入提醒」读的是 <code>panel/import-reminder.json</code>，由
+  <code>python tools/import_reminder.py</code> 生成（只读扫 <code>MEMEX_WATCH_DIRS</code>，不写库、不建计划任务）。
+</footer>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const STATE = { pending: null, recent: null, stats: null, sources: null, remind: null };
+
+function fmtT(ts) {
+  if (!ts) return "—";
+  const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function ago(ts) {
+  if (!ts) return "—";
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return s + " 秒前";
+  if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+  if (s < 86400) return Math.floor(s / 3600) + " 小时前";
+  return Math.floor(s / 86400) + " 天前";
+}
+
+async function getJson(url) {
+  const r = await fetch(url, { headers: { "Accept": "application/json" } });
+  const t = await r.text();
+  let d = null;
+  try { d = t ? JSON.parse(t) : null; } catch (e) { throw new Error(`${url} 不是 JSON（${r.status}）`); }
+  if (!r.ok || (d && d.ok === false)) throw new Error(`${url} → ${r.status} ${(d && d.error) || ""}`.trim());
+  return d;
+}
+
+/* ---------- ① 最近导入 ---------- */
+function renderImports() {
+  const items = (STATE.recent && STATE.recent.items) || [];
+  const imp = items.filter((x) => (x.source || "") === "import");
+  const box = $("#impBody");
+  $("#impN").textContent = imp.length;
+  $("#impS").textContent = imp.length ? `最近 200 条里 ${imp.length} 条 source=import` : "还没从笔记导入过";
+  if (!imp.length) {
+    box.innerHTML = `<div class="empty">还没有导入过笔记。点 <a href="/panel/import.html">导入笔记</a> 选一个目录，
+      先看预览再入库；导入的条目会停在「待批准」，批准后才参与召回。</div>`;
+    $("#lastT").textContent = "—";
+    $("#lastS").textContent = "没有导入记录";
+    return;
+  }
+  const rows = imp.slice(0, 15).map((it) => `
+    <tr>
+      <td class="t">${esc(fmtT(it.created_at))}<div class="hint">${esc(ago(it.created_at))}</div></td>
+      <td class="txt">${esc((it.text || "").replace(/\s+/g, " ").slice(0, 90))}${(it.text || "").length > 90 ? "…" : ""}</td>
+      <td class="num">${esc(it.scope || "")}</td>
+      <td><span class="st ${esc(it.status || "")}">${esc(it.status || "")}</span></td>
+    </tr>`).join("");
+  box.innerHTML = `<table>
+      <thead><tr><th>写入时间</th><th>正文（前 90 字）</th><th>scope</th><th>状态</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  $("#impHdr").textContent = `共 ${imp.length} 条，显示最近 ${Math.min(imp.length, 15)} 条`;
+  const newest = imp.reduce((a, b) => Math.max(a, Number(b.created_at) || 0), 0);
+  $("#lastT").textContent = newest ? ago(newest) : "—";
+  $("#lastS").textContent = newest ? fmtT(newest) : "没有导入记录";
+}
+
+/* ---------- ② 四入口（真数，来自 GET /sources） ---------- */
+// mapping 按 dsh 的裁定用 raw agent：dsh/hermes/dafiyu/panel 各占一行，
+// 其余（workbuddy/doubao/claude/probe…）归「代理写入」，agent='' 归「未标」。
+const ENTRY_MAP = [
+  { a: "dsh", n: "DSH 插件 / MCP", d: "写入会带 agent=dsh，能看到最近写入与窗口内条数" },
+  { a: "hermes", n: "Hermes MCP", d: "hermes-* 的记忆同步与用户画像走这条" },
+  { a: "dafiyu", n: "AstrBot 桥", d: "QQ 侧的回答与记忆回写" },
+  { a: "panel", n: "手动 / 导入", d: "面板「写第一条记忆」与导入（source=import）" },
+];
+const ENTRY_KNOWN = new Set(ENTRY_MAP.map((e) => e.a));
+
+function entryStats(list, agent) {
+  const it = list.find((x) => (x.agent || "") === agent);
+  return it || { agent, last_ts: 0, n_7d: 0, n_pending: 0 };
+}
+
+function renderEntries() {
+  const list = (STATE.sources && STATE.sources.items) || [];
+  const days = (STATE.sources && STATE.sources.days) || 7;
+  const loaded = !!STATE.sources;
+  $("#entrySrc").textContent = loaded ? `GET /sources?days=${days}` : "GET /sources（读取中…）";
+
+  $("#entryBody").innerHTML = ENTRY_MAP.map((e) => {
+    const s = entryStats(list, e.a);
+    const quiet = !s.n_7d && !s.last_ts;
+    // dsh/hermes 常年 0 不是接口坏了：MCP 客户端调的时候没带 agent，memory_changes.agent 为空
+    const why = quiet && (e.a === "dsh" || e.a === "hermes")
+      ? "没有记录 —— 多半是 MCP 客户端没带 agent（不是接口坏）"
+      : (quiet ? "窗口内没有记录" : "");
+    return `
+    <div class="entry">
+      <div class="n">${esc(e.n)}<span class="tag">agent=${esc(e.a)}</span></div>
+      <div class="d">最近写入 <b>${esc(ago(s.last_ts))}</b> · 近 ${days} 天 <b>${s.n_7d}</b> · 待批准 <b>${s.n_pending}</b></div>
+      ${why ? `<div class="d" style="color:var(--warn)">${esc(why)}</div>` : ""}
+      <div class="d">${esc(e.d)}</div>
+    </div>`;
+  }).join("");
+
+  // 其余写入方：按 dsh 的 mapping 归到「代理写入」，但把明细列出来（不吞信息）
+  const others = list.filter((x) => !ENTRY_KNOWN.has((x.agent || "")) && (x.agent || "") !== "");
+  const untagged = list.find((x) => (x.agent || "") === "");
+  const bits = others.filter((x) => x.n_7d || x.last_ts)
+    .sort((a, b) => b.n_7d - a.n_7d)
+    .map((x) => `${x.agent} ${x.n_7d} 条/${esc(ago(x.last_ts))}`);
+  const parts = [];
+  if (bits.length) parts.push(`代理写入（其余）：${bits.join(" · ")}`);
+  if (untagged && (untagged.n_7d || untagged.last_ts)) {
+    parts.push(`未标 agent：${untagged.n_7d} 条/${esc(ago(untagged.last_ts))}`);
+  }
+  $("#otherAgents").innerHTML = parts.join("<br>");
+
+  $("#entryNote").innerHTML = loaded
+    ? `数来自 <code>GET /sources?days=${days}</code>（<code>memory_changes</code> 按 <code>agent</code> 聚合）；
+       窗口可调，字段名固定叫 <code>n_7d</code>。四行里 <b>0 条 ≠ 接口坏</b> ——
+       谁没带 <code>agent</code> 写入，这里就看不见它。库内分布看下面的 ③。`
+    : "正在读数据…";
+}
+
+/* ---------- 导入提醒（读 tools/import_reminder.py 的快照） ---------- */
+async function loadRemind() {
+  let d = null;
+  try {
+    const r = await fetch(`/panel/import-reminder.json?t=${Date.now()}`,
+                          { headers: { "Accept": "application/json" }, cache: "no-store" });
+    if (r.ok) d = await r.json();
+  } catch (e) { d = null; }
+  STATE.remind = d;
+  renderRemind();
+}
+
+function renderRemind() {
+  const d = STATE.remind;
+  const box = $("#remind");
+  const cmd = `<span class="cmd">python tools/import_reminder.py</span>`;
+  if (!d) {                       // 快照不存在 = 还没跑过扫描（≠ 没配置）
+    box.innerHTML = `<div class="banner info"><b>还没跑过导入扫描。</b>
+      想让这里提醒你「哪些笔记还没入库」，就设 <code>MEMEX_WATCH_DIRS</code>（分号分隔）后跑一次 ${cmd}。
+      它<b>只读</b>：不写库、不动笔记、不建计划任务。</div>`;
+    return;
+  }
+  if (!d.configured) {
+    box.innerHTML = `<div class="banner info"><b>未配置监控目录。</b>
+      设 <code>MEMEX_WATCH_DIRS=D:\\notes;F:\\x\\Vault</code> 后跑 ${cmd}，
+      这里就会显示「今天有几篇笔记动过、还没入库」。<b>只读</b>，不写库。</div>`;
+    return;
+  }
+  const dirs = (d.dirs || []).join("、");
+  const first = (d.dirs || [])[0] || "";
+  const link = first ? `/panel/import.html?path=${encodeURIComponent(first)}` : "/panel/import.html";
+  const missing = (d.dirs_missing || []).length
+    ? `<div class="hint" style="margin-top:4px">打不开：${esc((d.dirs_missing || []).join("；"))}</div>` : "";
+  const when = d.generated_iso ? `扫描于 ${esc(d.generated_iso)}` : "";
+  const rels = (d.items || []).slice(0, 3).map((it) => esc(it.rel)).join("、");
+
+  if (d.n_today > 0) {
+    box.innerHTML = `<div class="banner"><b>今天 ${d.n_today} 篇笔记改过、还没入库。</b>
+      （未入库共 ${d.n_unimported} 篇 · 扫了 ${d.scanned_files} 篇${d.n_new > 0 ? ` · 距上次检查新增 ${d.n_new} 篇` : ""}）
+      <a href="${link}">去导入 →</a>
+      ${rels ? `<div class="rel" style="margin-top:4px">${rels}${(d.items || []).length > 3 ? " …" : ""}</div>` : ""}
+      <div class="hint" style="margin-top:4px">${when} · 目录 ${esc(dirs)}</div>${missing}</div>`;
+  } else if (d.n_unimported > 0) {
+    box.innerHTML = `<div class="banner info"><b>今天没有新笔记。</b>
+      但还有 <b>${d.n_unimported}</b> 篇历史笔记没入库（扫了 ${d.scanned_files} 篇）。
+      <a href="${link}">去导入 →</a>
+      <div class="hint" style="margin-top:4px">${when} · 目录 ${esc(dirs)}</div>${missing}</div>`;
+  } else {
+    box.innerHTML = `<div class="banner info">扫了 <b>${d.scanned_files}</b> 篇，<b>全部已入库</b>，没有待导的。
+      <div class="hint" style="margin-top:4px">${when} · 目录 ${esc(dirs)}</div>${missing}</div>`;
+  }
+}
+
+/* ---------- ③ 来源分布 ---------- */
+function renderSources() {
+  const items = (STATE.recent && STATE.recent.items) || [];
+  if (!items.length) { $("#srcBody").innerHTML = `<div class="empty">库里一条都没有。</div>`; return; }
+  const m = new Map();
+  for (const it of items) {
+    const k = (it.source || "").trim() || "（未标 source）";
+    const o = m.get(k) || { n: 0, last: 0, pend: 0 };
+    o.n += 1;
+    o.last = Math.max(o.last, Number(it.created_at) || 0);
+    if (it.status === "pending") o.pend += 1;
+    m.set(k, o);
+  }
+  const rows = [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([k, o]) => `
+    <tr>
+      <td class="txt">${esc(k)}</td>
+      <td class="num">${o.n}</td>
+      <td class="num">${o.pend ? `<span class="st pending">${o.pend}</span>` : "—"}</td>
+      <td class="t">${esc(fmtT(o.last))}</td>
+    </tr>`).join("");
+  $("#srcBody").innerHTML = `<table>
+      <thead><tr><th>source</th><th>条数</th><th>其中待批准</th><th>最近一条</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  $("#srcHdr").textContent = `最近 ${items.length} 条（含各状态）按 memories.source 分组，最多 12 组`;
+}
+
+/* ---------- 待批准计数（KPI + 横幅） ---------- */
+function renderPending() {
+  const n = STATE.pending ? STATE.pending.n : null;
+  const box = $("#kpiPend");
+  $("#pendN").textContent = n == null ? "—" : n;
+  $("#pendS").textContent = n == null ? "读不到" : (n ? "批准后才参与召回" : "没有待批条目");
+  box.classList.toggle("warn", !!n);
+  const b = $("#banner");
+  if (n) {
+    b.innerHTML = `<div class="banner"><b>${n} 条在等你批准。</b>
+      批准前它们<b>不参与召回、不进 core</b> —— 去 <a href="/panel/pending.html">待批准</a> 逐条批/驳。</div>`;
+  } else {
+    b.innerHTML = "";
+  }
+}
+
+async function load() {
+  const btn = $("#reloadBtn");
+  btn.disabled = true;
+  $("#updChip").textContent = "读取中…";
+  try {
+    const [pend, recent, stats, sources] = await Promise.all([
+      getJson("/memories?status=pending&limit=200"),
+      getJson("/memories?limit=200"),
+      getJson("/stats"),
+      // /sources 是 2026-11-24 新加的：老服务上会 404，别让它拖垮整页
+      getJson("/sources?days=7").catch(() => null),
+    ]);
+    STATE.pending = pend; STATE.recent = recent; STATE.stats = stats; STATE.sources = sources;
+    renderPending(); renderImports(); renderEntries(); renderSources(); renderRemind();
+    const active = (stats.memories && stats.memories.active) || 0;
+    $("#updChip").innerHTML = `库内 <b>${active}</b> 条 active · 读取于 ${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`;
+    $("#updChip").className = "chip ok";
+  } catch (e) {
+    $("#updChip").textContent = "读取失败";
+    $("#updChip").className = "chip warn";
+    $("#banner").innerHTML = `<div class="banner">读数据失败：${esc(e.message)}
+      <div class="hint" style="margin-top:4px">服务在 127.0.0.1:8901；确认它活着再点刷新。</div></div>`;
+    $("#impBody").innerHTML = `<div class="err">读不到 /memories</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("#reloadBtn").addEventListener("click", () => { load(); loadRemind(); });
+load();
+loadRemind();
+// 60 秒自动刷一次（超过 60s 的旧数字比没有更误导）；标签页在后台时不刷
+setInterval(() => { if (!document.hidden) { load(); loadRemind(); } }, 60000);
+</script>
+</body>
+</html>

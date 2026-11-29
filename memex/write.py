@@ -27,6 +27,7 @@ from collections import defaultdict
 
 import numpy as np
 
+from . import changes as changesmod
 from .db import blob_to_vec, connect, new_id, vec_to_blob
 from .recall import tokenize
 
@@ -189,12 +190,15 @@ class Writer:
 
     # ---- 写入 ----
     def add(self, text: str, scope: str, kind: str, source: str,
-            importance: float | None = None, meta: dict | None = None) -> str:
+            importance: float | None = None, meta: dict | None = None,
+            agent: str = "", session_id: str = "", status: str = "active") -> str:
         """写入一条记忆；与现有条目近似（cos>0.92）时合并，返回最终 id。"""
         return self.add_many([{"text": text, "scope": scope, "kind": kind, "source": source,
-                               "importance": importance, "meta": meta}])[0]
+                               "importance": importance, "meta": meta}],
+                             agent=agent, session_id=session_id, status=status)[0]
 
-    def add_many(self, items: list[dict], source: str | None = None) -> list[str]:
+    def add_many(self, items: list[dict], source: str | None = None,
+                 agent: str = "", session_id: str = "", status: str = "active") -> list[str]:
         """批量写入。同一次调用里产生的记忆两两加权连边（同 scope +0.5、同 source +0.3）。"""
         now = int(time.time())
         ids: list[str] = []
@@ -227,10 +231,12 @@ class Writer:
                 "INSERT INTO memories(id, scope, kind, text, importance, stability, decay_tier,"
                 " created_at, last_access, access_count, status, superseded_by, source, meta, vec,"
                 " valid_from, valid_to, superseded_by_id)"
-                " VALUES(?,?,?,?,?,?,?,?,?,0,'active','',?,?,?,?,0,'')",
-                (mid, scope, kind, text, imp, stability_for(tier), tier, now, now, src,
+                " VALUES(?,?,?,?,?,?,?,?,?,0,?,'',?,?,?,?,0,'')",
+                (mid, scope, kind, text, imp, stability_for(tier), tier, now, now, status, src,
                  json.dumps(m, ensure_ascii=False), vec_to_blob(vec), now))
             ids.append(mid)
+            changesmod.record(self.con, "added", mid, scope=scope, kind=kind,
+                              agent=agent or src, session_id=session_id, summary=text[:120])
             created.append((mid, scope, src))
             self._index_append(scope, {"id": mid, "text": text, "importance": imp,
                                        "access_count": 0, "decay_tier": tier,
@@ -278,7 +284,8 @@ class Writer:
         return r["scope"] if r else None
 
     # ---- 更新 / 取代 ----
-    def update(self, mid: str, text: str, importance: float | None = None) -> bool:
+    def update(self, mid: str, text: str, importance: float | None = None,
+               agent: str = "", session_id: str = "") -> bool:
         """改文本（重新向量化）。importance 不给则按规则重估。"""
         row = self.con.execute("SELECT scope, importance FROM memories WHERE id=?", (mid,)).fetchone()
         if not row:
@@ -294,11 +301,14 @@ class Writer:
             "UPDATE memories SET text=?, vec=?, importance=?, stability=?, decay_tier=?,"
             " last_access=? WHERE id=?",
             (text, vec_to_blob(vec), imp, stability_for(tier), tier, int(time.time()), mid))
+        changesmod.record(self.con, "updated", mid, scope=row["scope"],
+                          agent=agent, session_id=session_id, summary=text[:120])
         self.con.commit()
         self._idx.pop(row["scope"], None)
         return True
 
-    def supersede(self, old_id: str, new_id_: str) -> None:
+    def supersede(self, old_id: str, new_id_: str,
+                  agent: str = "", session_id: str = "") -> None:
         """旧条保留、标 superseded 并指向新条（召回声明的「正确写」靠它，不删行）。"""
         for x in (old_id, new_id_):
             if not self.con.execute("SELECT 1 FROM memories WHERE id=?", (x,)).fetchone():
@@ -320,6 +330,8 @@ class Writer:
                 "UPDATE memories SET pinned=1, core_slot=? WHERE id=?", (old_pin[1] or "", new_id_))
             self.con.execute(
                 "UPDATE memories SET pinned=0, core_slot='' WHERE id=?", (old_id,))
+        changesmod.record(self.con, "superseded", old_id, related_id=new_id_,
+                          agent=agent, session_id=session_id, summary="")
         self.con.commit()
 
     # ---- 边 ----

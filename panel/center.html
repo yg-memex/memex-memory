@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆中心 · memex</title>
+<style>
+  :root{--bg:#0b0d12;--panel:#12151c;--panel2:#171b24;--line:#242a36;--fg:#e6e9ef;
+        --dim:#8b93a7;--acc:#4d6bfe;--warn:#d9a441;--ok:#2ea36f}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:32px 20px 60px}
+  h1{margin:0 0 4px;font-size:22px;letter-spacing:.5px}
+  h1 small{color:var(--dim);font-size:13px;font-weight:400;margin-left:10px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:22px 0 28px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .tile .k{color:var(--dim);font-size:12px}
+  .tile .v{font-size:24px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+  .tile .v small{font-size:12px;color:var(--dim);font-weight:400;margin-left:6px}
+  .tile.warn{border-color:#4d3d1e;background:#1b1710}
+  .tile.warn .v{color:var(--warn)}
+  h2{font-size:13px;color:var(--dim);font-weight:500;letter-spacing:.4px;margin:26px 0 10px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  a.card{display:block;text-decoration:none;color:inherit;background:var(--panel);
+         border:1px solid var(--line);border-radius:12px;padding:15px 16px;transition:.15s}
+  a.card:hover{border-color:#3a4a6b;background:#161b25;transform:translateY(-1px)}
+  .card .t{font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+  .card .d{color:var(--dim);font-size:12.5px;line-height:1.55}
+  .dot{width:8px;height:8px;border-radius:50%;background:#3a4356}
+  .dot.acc{background:var(--acc)}
+  .dot.warn{background:var(--warn)}
+  .dot.ok{background:var(--ok)}
+  .badge{font-size:11px;padding:1px 7px;border-radius:6px;background:#1b2230;color:#9fb0d0;border:1px solid #253046;margin-left:auto}
+  footer{color:#5b6377;font-size:12px;margin-top:34px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>记忆中心<small>memex · 本机 8901</small></h1>
+
+  <div class="tiles" id="tiles">
+    <div class="tile"><div class="k">正在载入…</div><div class="v">—</div></div>
+  </div>
+
+  <h2>日常</h2>
+  <div class="grid">
+    <a class="card" href="/panel/audit.html">
+      <div class="t"><span class="dot warn"></span>审核<span class="badge" id="b-pending">—</span></div>
+      <div class="d">待批准的记忆：批准 = active（参与召回），驳回 = archived（可恢复）。</div>
+    </a>
+    <a class="card" href="/graph">
+      <div class="t"><span class="dot acc"></span>知识星云</div>
+      <div class="d">全库结构图：点节点看正文与邻居，可聚焦、按阈值过滤。</div>
+    </a>
+    <a class="card" href="/">
+      <div class="t"><span class="dot acc"></span>召回面板</div>
+      <div class="d">召回四臂排名、命中星云、召回时间线。</div>
+    </a>
+    <a class="card" href="/panel/explain.html">
+      <div class="t"><span class="dot"></span>检索解释</div>
+      <div class="d">单次查询为什么命中这几条：各臂名次与打分拆解。</div>
+    </a>
+  </div>
+
+  <h2>运维</h2>
+  <div class="grid">
+    <a class="card" href="/panel/auto.html">
+      <div class="t"><span class="dot ok"></span>自动入库</div>
+      <div class="d">近 7 天自动放行的条目（auto_approved），可撤销。</div>
+    </a>
+    <a class="card" href="/panel/proposals.html">
+      <div class="t"><span class="dot warn"></span>整理建议</div>
+      <div class="d">近重复（相似度 0.86~0.92）与沉睡候选：批准才合并/沉底，原文都在。</div>
+    </a>
+    <a class="card" href="/panel/sources.html">
+      <div class="t"><span class="dot"></span>来源</div>
+      <div class="d">按写入方统计：条数、最近时间、待批数。</div>
+    </a>
+    <a class="card" href="/panel/import.html">
+      <div class="t"><span class="dot"></span>导入</div>
+      <div class="d">手工导入笔记 / 粘贴 id 批量处理。</div>
+    </a>
+  </div>
+
+  <footer>桌面「记忆中心」图标 · 数据目录 F:\Projects\memex · 只此一套记忆库</footer>
+</div>
+<script>
+async function load(){
+  try{
+    const [st, pend] = await Promise.all([
+      fetch("/stats").then(r=>r.json()),
+      fetch("/memories?status=pending&limit=500").then(r=>r.json())
+    ]);
+    const m = st.memories||{}, np = (pend.items||[]).length;
+    document.getElementById("tiles").innerHTML = `
+      <div class="tile ${np?'warn':''}"><div class="k">待批准</div><div class="v">${np}<small>条</small></div></div>
+      <div class="tile"><div class="k">记忆总数（active）</div><div class="v">${(m.active||0).toLocaleString()}</div></div>
+      <div class="tile"><div class="k">事实 / 笔记</div><div class="v">${(m.by_scope?.facts||0).toLocaleString()}<small>/ ${(m.by_scope?.notes||0).toLocaleString()}</small></div></div>
+      <div class="tile"><div class="k">图谱边</div><div class="v">${(st.edges||0).toLocaleString()}</div></div>
+      <div class="tile"><div class="k">库大小</div><div class="v">${st.db_mb||0}<small>MB</small></div></div>
+      <div class="tile"><div class="k">24h 召回</div><div class="v">${st.recall_24h?.total||0}<small>次</small></div></div>`;
+    document.getElementById("b-pending").textContent = np ? np + " 待批" : "0";
+  }catch(e){
+    document.getElementById("tiles").innerHTML = `<div class="tile"><div class="k">读取失败</div><div class="v">${e.message}</div></div>`;
+  }
+}
+load();
+</script>
+</body>
+</html>

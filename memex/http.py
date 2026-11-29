@@ -208,6 +208,93 @@ def panel_payload(node: str = "", days: int = 60) -> dict:
         con.close()
 
 
+
+_IMPORT_SUFFIX = {".md", ".txt", ".markdown"}
+
+
+def _import_items(path: str, limit: int = 200) -> dict:
+    from pathlib import Path as _P
+
+    root = _P(path).expanduser()
+    if not root.is_dir():
+        raise ValueError(f"不是目录：{path}")
+    con = sqlite3.connect(f"file:{S._db_path()}?mode=ro", uri=True)
+    items = []
+    try:
+        for f in sorted(root.rglob("*")):
+            if len(items) >= limit:
+                break
+            if not f.is_file() or f.suffix.lower() not in _IMPORT_SUFFIX:
+                continue
+            rel = f.relative_to(root)
+            if any(part.startswith(".") for part in rel.parts):
+                continue
+            try:
+                text = f.read_text(encoding="utf-8").strip()
+            except Exception:
+                continue
+            if not text or len(text) > 200_000:
+                continue
+            first = next((ln.strip("# ").strip() for ln in text.splitlines() if ln.strip()), "")
+            exists = bool(con.execute(
+                "SELECT 1 FROM memories WHERE status IN ('active','pending') AND text=? LIMIT 1",
+                (text,)).fetchone())
+            items.append({"key": hashlib.sha1(str(f.resolve()).encode()).hexdigest()[:16],
+                          "path": str(f), "rel": str(rel), "title": (first[:60] or f.stem),
+                          "chars": len(text), "exists": exists})
+    finally:
+        con.close()
+    return {"root": str(root), "items": items, "total": len(items)}
+
+
+def _import_apply(path: str, keys: list[str] | None) -> dict:
+    from pathlib import Path as _P
+
+    preview = _import_items(path, limit=500)
+    want = set(keys or [])
+    picked = [it for it in preview["items"] if not want or it["key"] in want]
+    if not picked:
+        return {"ok": False, "error": "没有可导入的条目"}
+    auto_payload, hold_payload = [], []
+    for it in picked:
+        text = _P(it["path"]).read_text(encoding="utf-8").strip()
+        item = {"text": text, "scope": "notes", "kind": "note", "importance": None,
+                "meta": {"origin": "import", "origin_path": it["rel"]}}
+        if len(text) <= 300:
+            item["meta"].update({"auto_approved": 1,
+                                 "auto_until": int(time.time()) + 7 * 86400})
+            auto_payload.append(item)
+        else:
+            hold_payload.append(item)
+    from .db import connect as _connect
+    from .write import Writer as _Writer
+
+    w = _Writer(_connect(S._db_path()))
+    ids = []
+    if auto_payload:
+        ids += w.add_many(auto_payload, source="import", agent="panel",
+                          session_id="import", status="active")
+    if hold_payload:
+        ids += w.add_many(hold_payload, source="import", agent="panel",
+                          session_id="import", status="pending")
+    new_ids, held, merged = [], [], 0
+    for i in range(0, len(ids), 50):
+        chunk = ids[i:i + 50]
+        q = "SELECT id, status, source FROM memories WHERE id IN (%s)" % ",".join("?" * len(chunk))
+        rows = {r[0]: (r[1], r[2]) for r in w.con.execute(q, chunk)}
+        for mid in chunk:
+            st, src = rows.get(mid, ("", ""))
+            if src == "import" and st == "pending":
+                held.append(mid)
+            elif src == "import" and st == "active":
+                new_ids.append(mid)
+            else:
+                merged += 1
+    return {"ok": True, "added": len(new_ids), "held": len(held),
+            "pending": bool(held), "merged": merged,
+            "skipped": max(0, len(picked) - len(ids)), "ids": ids}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "memex-http/1.0"
     protocol_version = "HTTP/1.1"
@@ -303,6 +390,68 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self._panel_static(path)
                 return
+            if method in ("GET", "POST") and path == "/import/preview":
+                from urllib.parse import parse_qs
+                qs = {k: v[-1] for k, v in parse_qs((self.path or "").split("?", 1)[1]).items()} \
+                    if "?" in (self.path or "") else {}
+                try:
+                    data = _import_items(qs.get("path") or "", limit=int(qs.get("limit") or 200))
+                except Exception as e:
+                    self._send(400, {"ok": False, "error": str(e)})
+                    return
+                self._send(200, {"ok": True, **data})
+                return
+            if method == "POST" and path == "/import/apply":
+                b = _json_body(self)
+                try:
+                    r = _import_apply(b.get("path") or "", b.get("keys") or None)
+                except Exception as e:
+                    r = {"ok": False, "error": str(e)}
+                self._send(200 if r.get("ok") else 400, r)
+                return
+            if method == "GET" and path == "/proposals":
+                from urllib.parse import parse_qs
+                from . import distill
+                qs = {k: v[-1] for k, v in parse_qs((self.path or "").split("?", 1)[1]).items()} \
+                    if "?" in (self.path or "") else {}
+                with S.ENGINE.lock:
+                    S.ENGINE.boot()
+                    con = S.ENGINE.con
+                    assert con is not None
+                    counts = {r["status"]: r["c"] for r in con.execute(
+                        "SELECT status, count(*) c FROM distill_proposals GROUP BY status")}
+                    data = {"ok": True, "items": distill.listing(con, status=qs.get("status") or "open"),
+                            "counts": counts}
+                self._send(200, data)
+                return
+            if method == "POST" and path == "/proposals/generate":
+                from . import distill
+                with S.ENGINE.lock:
+                    S.ENGINE.boot()
+                    con = S.ENGINE.con
+                    assert con is not None
+                    data = {"ok": True, **distill.generate(con)}
+                S.ENGINE.invalidate()
+                self._send(200, data)
+                return
+            if method == "POST" and (path.startswith("/proposals/") and
+                                     (path.endswith("/apply") or path.endswith("/reject"))):
+                from . import distill
+                with S.ENGINE.lock:
+                    S.ENGINE.boot()
+                    con = S.ENGINE.con
+                    assert con is not None
+                pid = path[len("/proposals/"):].rsplit("/", 1)[0].strip()
+                try:
+                    if path.endswith("/apply"):
+                        distill.apply(con, int(pid), by="panel")
+                    else:
+                        distill.reject(con, int(pid), by="panel")
+                except Exception as e:
+                    self._send(400, {"ok": False, "error": str(e)})
+                    return
+                self._send(200, {"ok": True})
+                return
             if method == "GET" and path == "/core":
                 qs = {}
                 if "?" in (self.path or ""):
@@ -318,6 +467,41 @@ class Handler(BaseHTTPRequestHandler):
                 b = _json_body(self)
                 self._send(200, S.op_core_unpin(id=b.get("id", "")))
                 return
+            if method == "GET" and path == "/memories":
+                from urllib.parse import parse_qs
+                qs = parse_qs((self.path or "").split("?", 1)[1]) if "?" in (self.path or "") else {}
+                r = S.op_memories_list(status=(qs.get("status") or [""])[0],
+                                        limit=int((qs.get("limit") or ["200"])[0]),
+                                        auto=int((qs.get("auto") or ["0"])[0]),
+                                        days=int((qs.get("days") or ["7"])[0]))
+                self._send(200, r)
+                return
+            if method == "GET" and path == "/auto/stats":
+                from urllib.parse import parse_qs
+                qs = parse_qs((self.path or "").split("?", 1)[1]) if "?" in (self.path or "") else {}
+                self._send(200, S.op_auto_stats(days=int((qs.get("days") or ["7"])[0])))
+                return
+            if path.startswith("/memory/"):
+                mid = path[len("/memory/"):].strip()
+                if not mid:
+                    self._send(400, {"ok": False, "error": "要带记忆 id：/memory/<id>"})
+                    return
+                if mid.endswith("/hints") and method == "GET":
+                    r = S.op_memory_hints(id=mid[: -len("/hints")].strip())
+                    self._send(200 if r.get("ok") else 404, r)
+                    return
+                if mid.endswith("/undo") and method == "POST":
+                    r = S.op_memory_undo(id=mid[: -len("/undo")].strip())
+                    self._send(200 if r.get("ok") else 400, r)
+                    return
+                if mid.endswith("/approve") and method == "POST":
+                    r = S.op_memory_status(id=mid[: -len("/approve")].strip(), approve=True)
+                    self._send(200 if r.get("ok") else 400, r)
+                    return
+                if mid.endswith("/reject") and method == "POST":
+                    r = S.op_memory_status(id=mid[: -len("/reject")].strip(), approve=False)
+                    self._send(200 if r.get("ok") else 400, r)
+                    return
             if path.startswith("/memory/"):
                 mid = path[len("/memory/"):].strip()
                 if not mid:
@@ -368,7 +552,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, S.op_remember(
                     text=b.get("text", ""), scope=b.get("scope", "facts"),
                     kind=b.get("kind", "fact"), importance=b.get("importance", ""),
-                    source=b.get("source", "http"), meta=b.get("meta", "")))
+                    source=b.get("source", "http"), meta=b.get("meta", ""),
+                    agent=b.get("agent", ""), session_id=b.get("session_id", ""),
+                    explicit=bool(b.get("explicit", False))))
                 return
             self._send(404, {"ok": False, "error": f"没有 {method} {path}；"
                                                    "只有 /healthz /recall /remember /stats /core /core/pin /core/unpin /memory/<id>（GET/PUT/DELETE）"})
