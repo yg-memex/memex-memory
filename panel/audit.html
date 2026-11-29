@@ -45,6 +45,14 @@
   .badge.src{background:#2a2233;border-color:#3d2f4d;color:#d3b8f0}
   .badge.imp{background:#332a1b;border-color:#4d3f25;color:#f0d9a8}
   .time{color:var(--dim);font-size:12px;margin-left:auto}
+  .head{font:600 14.5px/1.5 var(--sans);margin:7px 0 3px;color:var(--text)}
+  .advice{margin-top:8px;font-size:12px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .advice .b{font:600 11.5px/1 var(--sans);padding:4px 7px;border-radius:2px;border:1px solid var(--line2);color:var(--dim)}
+  .advice .b.ok{color:#7ee2a8;border-color:rgba(126,226,168,.4)}
+  .advice .b.warn{color:#ffcf6b;border-color:rgba(255,207,107,.4)}
+  .advice .b.danger{color:#ff8f8f;border-color:rgba(255,143,143,.45)}
+  .advice .why{color:var(--muted)}
+  .meta{font:11.5px/1.6 var(--mono);color:var(--muted);margin-top:6px;letter-spacing:.02em}
   .txt{white-space:pre-wrap;word-break:break-word;color:#cfd4e0}
   .txt.clip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .more{color:var(--acc);font-size:12px;cursor:pointer;user-select:none;margin-top:4px;display:inline-block}
@@ -56,6 +64,7 @@
   .toast.on{opacity:1}
   footer{color:#5b6377;font-size:12px;text-align:center;padding:24px 0 40px}
 </style>
+  <link rel="stylesheet" href="/panel/theme.css">
 </head>
 <body>
 <header>
@@ -90,6 +99,11 @@ let all = [], filters = {source:"", q:""}, sel = new Set();
 
 const $ = s => document.querySelector(s);
 const esc = s => (s||"").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function firstLine(t){
+  const s = String(t||"").split("\n").find(x => x.trim()) || "";
+  const clean = s.replace(/^#+\s*/, "").replace(/^[-*]\s*/, "");
+  return clean.length > 52 ? clean.slice(0, 52) + "…" : clean;
+}
 function ago(ts){
   const d = Date.now()/1000 - ts;
   if (d < 60) return "刚刚";
@@ -97,6 +111,13 @@ function ago(ts){
   if (d < 86400) return Math.floor(d/3600)+" 小时前";
   return Math.floor(d/86400)+" 天前";
 }
+const SRC = {import:"导入的笔记", panel:"手动写的", dafiyu:"大肥鱼", dsh:"DSH", hermes:"Hermes", workbuddy:"WorkBuddy", doubao:"豆包"};
+const srcName = s => SRC[s] || s || "来源不明";
+const ADVICE = {
+  ok:     ["建议批准", "库里没有明显重复，读着没问题就可以批"],
+  warn:   ["先对比", "和库里一条很像（或比较长），点开全文比一眼"],
+  danger: ["几乎重复", "库里已经有一条几乎一样的，批了会重复"]
+};
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on");
   clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),1600); }
 
@@ -107,7 +128,11 @@ async function load(){
     const j = await r.json();
     all = (j.items||[]);
     renderFilters(); render();
-  }catch(e){ $("#cnt").textContent = "读取失败：" + e.message; }
+  }catch(e){
+    $("#cnt").textContent = "读不到待批准列表";
+    $("#list").innerHTML = `<div class="empty"><b>连不上记忆服务。</b><div style="margin-top:8px;font-size:12px">先看它有没有在跑（默认 8901），然后点重试。</div>
+      <div style="margin-top:12px"><button class="btn" onclick="load()">重试</button></div></div>`;
+  }
 }
 function renderFilters(){
   const box = $("#filters");
@@ -128,7 +153,14 @@ function render(){
   $("#cnt").textContent = `${items.length} 条待批` + (all.length!==items.length ? ` / 共 ${all.length}` : "");
   $("#bulkbar").style.display = items.length ? "flex" : "none";
   if (!items.length){
-    list.innerHTML = `<div class="empty">没有待批准的条目 🎉<br><span style="font-size:12px">新写入的记忆会先停在这里</span></div>`;
+    list.innerHTML = `<div class="empty">
+      <b>这里空着，说明没有需要你点头的记忆。</b>
+      <div style="margin-top:8px;font-size:12px">新导入的笔记、长文、和旧记忆很像的条目会自动停在这里。</div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn" href="/panel/import.html">导入一批笔记</a>
+        <a class="btn" href="/">去问一句试试</a>
+        <a class="btn" href="/panel/auto.html">看自动收录了什么</a>
+      </div></div>`;
     return;
   }
   list.innerHTML = items.map(x=>{
@@ -141,7 +173,10 @@ function render(){
         ${x.importance!=null?`<span class="badge imp">重要度 ${Number(x.importance).toFixed(2)}</span>`:""}
         <span class="time">${ago(x.created_at||0)}</span>
       </div>
+      ${String(x.text||"").includes("\n") ? `<div class="head">${esc(firstLine(x.text))}</div>` : ""}
       <div class="txt clip">${esc(x.text)}</div>
+      <div class="advice" data-id="${x.id}"><span class="b">判断中…</span></div>
+      <div class="meta">${esc(srcName(x.source))} · ${esc(x.scope||"")}/${esc(x.kind||"")}${x.importance!=null?` · 重要度 ${Number(x.importance).toFixed(2)}`:""} · ${ago(x.created_at||0)}</div>
       ${(x.text||"").length>140?'<span class="more">展开全文</span>':""}
       <div class="acts">
         <button class="ok act" data-act="approve">批准</button>
@@ -164,6 +199,26 @@ function render(){
     card.querySelectorAll(".act").forEach(b=> b.onclick = () => one(id, b.dataset.act, card));
   });
   syncSel();
+  loadAdvice(items.map(x=>x.id));
+}
+async function loadAdvice(ids){
+  let i = 0;
+  const worker = async () => {
+    while (i < ids.length) {
+      const id = ids[i++];
+      try {
+        const r = await fetch(API + "/memory/" + encodeURIComponent(id) + "/hints?k=1");
+        const j = await r.json();
+        const lv = (j.suggestion && j.suggestion.level) || "ok";
+        const [label, why] = ADVICE[lv] || ADVICE.ok;
+        const top = (j.similar && j.similar[0]) || null;
+        const el = document.querySelector(`.advice[data-id="${CSS.escape(id)}"]`);
+        const pct = (lv !== "ok" && top) ? ` · 最像的一条 ${Math.round(top.score*100)}%` : "";
+        if (el) el.innerHTML = `<span class="b ${lv}">${label}</span><span class="why">${esc(why)}${pct}</span>`;
+      } catch (e) { /* 静默：建议拿不到不影响批准 */ }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
 }
 function syncSel(){
   $("#selcount").textContent = "已选 " + sel.size;
@@ -201,5 +256,6 @@ $("#approveSel").onclick = () => batch("approve");
 $("#rejectSel").onclick = () => batch("reject");
 load(); setInterval(load, 30000);
 </script>
+  <script src="/panel/theme.js"></script>
 </body>
 </html>
