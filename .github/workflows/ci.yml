@@ -19,6 +19,6 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: install
-        run: pip install -e .
+        run: pip install -e ".[mcp]"
       - name: self-check (offline, demo DB ships with cached query vectors)
         run: python tools/check_all.py
