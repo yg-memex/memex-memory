@@ -287,9 +287,47 @@ def op_recall(q: str = "", k: int = 5, scope: str = "") -> dict:
                         "这是激活衰减唯一的真实信号。")
 
 
+AUTO_MAX_CHARS = 1200
+AUTO_CONFLICT_LOW = 0.86
+AUTO_MAX_IMPORTANCE = 0.8
+
+
+def _auto_lane(con, scope: str, text: str, imp: float | None,
+               source: str, explicit: bool) -> tuple[str, dict]:
+    """返回 (status, meta_extra)。只有 facts、非导入、不长的条目才可能自动 active。"""
+    if explicit:
+        return "active", {"explicit": 1}
+    if source == "import" or scope != "facts":
+        return "pending", {}
+    if len(text) > AUTO_MAX_CHARS:
+        return "pending", {"review": "long"}
+    if imp is not None and imp > AUTO_MAX_IMPORTANCE:
+        return "pending", {"review": "importance"}
+    try:
+        import numpy as np
+
+        from .db import blob_to_vec
+        vec = ENGINE.embedder.embed_one(text)  # type: ignore[union-attr]
+        vec = vec / (np.linalg.norm(vec) or 1.0)
+        best = 0.0
+        rows = con.execute("SELECT vec FROM memories WHERE scope=? AND status='active' AND vec IS NOT NULL",
+                           (scope,)).fetchall()
+        for r in rows:
+            v = blob_to_vec(r[0])
+            best = max(best, float(vec @ (v / (np.linalg.norm(v) or 1.0))))
+        if AUTO_CONFLICT_LOW <= best < 0.92:
+            return "pending", {"review": "conflict", "top_sim": round(best, 4)}
+        if best >= 0.92:
+            return "active", {"merge": 1}
+    except Exception:
+        return "pending", {}
+    return "active", {"auto_approved": 1, "auto_until": int(time.time()) + 7 * 86400}
+
+
 def op_remember(text: str = "", scope: str = "facts", kind: str = "fact",
                 importance: str | float = "", source: str = "dsh",
-                meta: str = "") -> dict:
+                meta: str = "", agent: str = "", session_id: str = "",
+                explicit: bool = False) -> dict:
     text = (text or "").strip()
     if not text:
         return _err("text 不能为空：传要记住的那句话本身")
@@ -321,12 +359,16 @@ def op_remember(text: str = "", scope: str = "facts", kind: str = "fact",
             ENGINE.boot()
             con = ENGINE.con
             assert con is not None
+            status, extra = _auto_lane(con, scope, text, imp, source, bool(explicit))
+            meta_obj = dict(meta_obj or {})
+            meta_obj.update(extra)
             from .write import Writer
             seen = {r["id"] for r in con.execute(
                 "SELECT id FROM memories WHERE scope=? AND status='active'", (scope,))}
             mid = Writer(con, ENGINE.embedder).add(
                 text=text, scope=scope, kind=kind, source=source,
-                importance=imp, meta=meta_obj)
+                importance=imp, meta=meta_obj, status=status,
+                agent=agent or source, session_id=session_id)
         except ValueError as e:
             return _err(f"写入被拒：{e}")
         except Exception as e:
@@ -336,12 +378,18 @@ def op_remember(text: str = "", scope: str = "facts", kind: str = "fact",
         rec = con.execute("SELECT importance, decay_tier, status, source FROM memories"
                           " WHERE id=?", (mid,)).fetchone()
         action = "merged" if mid in seen else "inserted"
-        return _ok(action=action, id=mid, scope=scope, kind=kind,
+        resp = dict(action=action, id=mid, scope=scope, kind=kind, status=status,
                    importance=float(rec["importance"]) if rec else imp,
                    decay_tier=int(rec["decay_tier"]) if rec else None,
                    source=(rec["source"] if rec else source),
                    note=("已有 cos>0.92 的同义记忆，已合并（文本取信息量大的、importance 取 max）"
-                         if action == "merged" else "已入库，下一次 recall 就能召回"))
+                         if action == "merged" else
+                         ("已直接入库（7 天内可撤销）" if status == "active" else
+                          "已进待批准队列，批准后才参与召回")))
+        for k in ("review", "top_sim", "auto_until"):
+            if extra.get(k) is not None:
+                resp[k] = extra[k]
+        return _ok(**resp)
 
 
 def op_forget(id: str = "", reason: str = "") -> dict:
@@ -382,6 +430,166 @@ def op_memory_get(id: str = "") -> dict:
         if row is None:
             return _err(f"没有 id={mid} 这条记忆")
         return _ok(memory=dict(row))
+
+
+def op_memory_status(id: str = "", approve: bool = False) -> dict:
+    """批准（pending→active）或驳回（pending→archived），并记一条变更事件。"""
+    mid = (id or "").strip()
+    if not mid:
+        return _err("id 不能为空")
+    with ENGINE.lock:
+        ENGINE.boot()
+        con = ENGINE.con
+        assert con is not None
+        row = con.execute("SELECT status, scope, kind FROM memories WHERE id=?", (mid,)).fetchone()
+        if row is None:
+            return _err(f"没有 id={mid} 这条记忆")
+        if row["status"] != "pending":
+            return _err(f"这条当前是 {row['status']}，不在待批准队列里")
+        new = "active" if approve else "archived"
+        con.execute("UPDATE memories SET status=? WHERE id=?", (new, mid))
+        changes = __import__("memex.changes", fromlist=["record"])
+        changes.record(con, "approved" if approve else "archived", mid,
+                       scope=row["scope"], kind=row["kind"], agent="panel",
+                       session_id="review", summary="批准" if approve else "驳回")
+        con.commit()
+        ENGINE.invalidate()
+        return _ok(id=mid, status=new)
+
+
+def op_memory_hints(id: str = "", k: int = 3) -> dict:
+    """审核辅助：这条记忆与库里现有记忆有多像，给一个「能不能直接批」的判断。"""
+    import numpy as np
+
+    from .db import blob_to_vec
+    mid = (id or "").strip()
+    if not mid:
+        return _err("id 不能为空")
+    k = max(1, min(5, int(k or 3)))
+    with ENGINE.lock:
+        ENGINE.boot()
+        con = ENGINE.con
+        assert con is not None
+        row = con.execute("SELECT id, text, scope, kind, vec FROM memories WHERE id=?", (mid,)).fetchone()
+        if row is None:
+            return _err(f"没有 id={mid} 这条记忆")
+        if row["vec"]:
+            q = blob_to_vec(row["vec"]).astype(np.float32)
+        else:
+            q = ENGINE.embedder.embed_one(row["text"]).astype(np.float32)  # type: ignore[union-attr]
+        q = q / (float(np.linalg.norm(q)) or 1.0)
+        others = con.execute(
+            "SELECT id, text, scope, kind, status, vec FROM memories"
+            " WHERE status='active' AND vec IS NOT NULL AND id<>?", (mid,)).fetchall()
+        scored = []
+        for r in others:
+            v = blob_to_vec(r["vec"]).astype(np.float32)
+            scored.append((float(q @ (v / (float(np.linalg.norm(v)) or 1.0))), r))
+        scored.sort(key=lambda x: -x[0])
+        similar = [{"id": r["id"], "score": round(sc, 4), "scope": r["scope"], "kind": r["kind"],
+                    "preview": (r["text"] or "").replace("\n", " ")[:120]} for sc, r in scored[:k]]
+        top = scored[0][0] if scored else 0.0
+        chars = len(row["text"] or "")
+        if top >= 0.95:
+            level, advice = "danger", f"库里已有一条几乎相同的记忆（相似度 {top:.3f}），多半该驳回或合并"
+        elif top >= 0.86:
+            level, advice = "warn", f"和库里一条高度相关（相似度 {top:.3f}），建议对比后再批"
+        elif chars >= 2500:
+            level, advice = "warn", "正文较长，库里没有明显重复；建议至少扫一眼全文再批"
+        else:
+            level, advice = "ok", "库里没有明显重复，正文读着没问题就可以批"
+        return _ok(id=row["id"], chars=chars, scope=row["scope"], kind=row["kind"],
+                   suggestion={"level": level, "text": advice},
+                   similar=similar, compared=len(scored))
+
+
+def op_memory_undo(id: str = "") -> dict:
+    """撤销一条自动入库的记忆（仅 7 天窗口内的 auto_approved）。"""
+    mid = (id or "").strip()
+    if not mid:
+        return _err("id 不能为空")
+    with ENGINE.lock:
+        ENGINE.boot()
+        con = ENGINE.con
+        assert con is not None
+        row = con.execute("SELECT status, meta FROM memories WHERE id=?", (mid,)).fetchone()
+        if row is None:
+            return _err(f"没有 id={mid} 这条记忆")
+        try:
+            meta = json.loads(row["meta"] or "{}")
+        except Exception:
+            meta = {}
+        if not meta.get("auto_approved"):
+            return _err("这条不是自动入库的，不能撤销；要改就用编辑或归档")
+        if row["status"] != "active":
+            return _err(f"这条当前是 {row['status']}，不能撤销")
+        con.execute("UPDATE memories SET status='archived' WHERE id=?", (mid,))
+        changes = __import__("memex.changes", fromlist=["record"])
+        changes.record(con, "archived", mid, scope="facts", kind="undo",
+                       agent="panel", session_id="undo", summary="撤销自动入库")
+        con.commit()
+        ENGINE.invalidate()
+        return _ok(id=mid, status="archived")
+
+
+def op_auto_stats(days: int = 7) -> dict:
+    from .db import activation
+    now = int(time.time())
+    cut = now - max(1, int(days)) * 86400
+    with ENGINE.lock:
+        ENGINE.boot()
+        con = ENGINE.con
+        assert con is not None
+        rows = con.execute("SELECT id, importance, stability, last_access, meta, status FROM memories"
+                          " WHERE status='active'").fetchall()
+        auto = 0
+        for r in rows:
+            try:
+                m = json.loads(r["meta"] or "{}")
+            except Exception:
+                m = {}
+            if m.get("auto_approved") and m.get("test_sample") != 1 and int(m.get("auto_until") or 0) >= cut:
+                auto += 1
+        undone = 0
+        for r in con.execute("SELECT ts, summary, memory_id FROM memory_changes"
+                             " WHERE op='archived' AND session_id='undo' AND ts>=?", (cut,)):
+            undone += 1
+        pend = con.execute("SELECT count(*) c FROM memories WHERE status='pending'").fetchone()["c"]
+        active = con.execute("SELECT count(*) c FROM memories WHERE status='active'").fetchone()["c"]
+    denom = auto + pend
+    return _ok(auto_active=auto, undone=undone, pending=pend, active=active,
+               auto_ratio=round(auto / denom, 4) if denom else 0.0,
+               undo_rate=round(undone / max(1, auto + undone), 4), days=int(days))
+
+
+def op_memories_list(status: str = "", limit: int = 200, auto: int = 0, days: int = 7) -> dict:
+    lim = max(1, min(500, int(limit or 200)))
+    cut = int(time.time()) - max(1, int(days)) * 86400
+    sql = ("SELECT id, scope, kind, source, status, created_at, text, meta FROM memories"
+           " WHERE 1=1")
+    args: list = []
+    if status:
+        sql += " AND status=?"
+        args.append(status)
+    sql += " ORDER BY created_at DESC LIMIT ?"
+    args.append(lim)
+    with ENGINE.lock:
+        ENGINE.boot()
+        con = ENGINE.con
+        assert con is not None
+        out = []
+        for r in con.execute(sql, tuple(args)):
+            try:
+                meta = json.loads(r["meta"] or "{}")
+            except Exception:
+                meta = {}
+            if auto and not (meta.get("auto_approved") and int(meta.get("auto_until") or 0) >= cut):
+                continue
+            out.append({"id": r["id"], "scope": r["scope"], "kind": r["kind"], "source": r["source"],
+                        "status": r["status"], "created_at": r["created_at"],
+                        "chars": len(r["text"] or ""), "text": (r["text"] or "")[:160],
+                        "auto_until": meta.get("auto_until"), "top_sim": meta.get("top_sim")})
+        return _ok(items=out, total=len(out))
 
 
 def op_memory_update(id: str = "", text: str = "", importance=None) -> dict:

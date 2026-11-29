@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>memex 面板 · 整理建议（近重复 / 沉睡候选）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23b7a6ff'/%3E%3C/svg%3E">
+<style>
+  /* 同 index.html 一套设计系统。本页是「提议审核台」：左右并排看原文，批准才动状态。 */
+  :root{
+    --bg:#04070c; --panel:rgba(7,12,21,.82); --panel2:rgba(12,20,33,.6);
+    --line:rgba(122,190,255,.15); --line2:rgba(122,190,255,.08);
+    --fg:#eaf3ff; --muted:#8fa3ba; --dim:#8fa3ba;
+    --accent:#57e0ff; --ok:#7ee2a8; --warn:#ffc46b; --warnbg:rgba(255,196,107,.08); --bad:#ff8f8f;
+    --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace;
+    --serif:"Noto Serif SC",Georgia,"Songti SC",serif;
+    --sans:"Noto Sans SC","Microsoft YaHei UI","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:
+    radial-gradient(1100px 700px at 62% 30%,rgba(24,64,100,.5),transparent 62%),
+    radial-gradient(700px 500px at 10% 90%,rgba(76,54,140,.3),transparent 60%),
+    var(--bg);color:var(--fg);font:13.5px/1.65 var(--sans);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+    background-image:linear-gradient(rgba(122,190,255,.05) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(122,190,255,.05) 1px,transparent 1px);
+    background-size:64px 64px;mask-image:radial-gradient(70% 60% at 50% 40%,#000 30%,transparent 85%)}
+  header,main,footer{position:relative;z-index:1}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  header{background:linear-gradient(180deg,rgba(4,7,12,.94),rgba(4,7,12,.78));backdrop-filter:blur(8px);
+         border-bottom:1px solid var(--line);padding:14px 20px 12px;position:sticky;top:0;z-index:9}
+  h1{margin:0 0 8px;font:700 20px/1.2 var(--serif);letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  h1 small{font:500 10.5px/1.5 var(--mono);letter-spacing:.08em;color:var(--dim)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:2px;padding:4px 8px;
+        font:500 11px/1.6 var(--mono);letter-spacing:.03em;color:var(--dim);text-decoration:none}
+  .chip b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+  .chip.ok{background:rgba(126,226,168,.08);border-color:rgba(126,226,168,.35);color:var(--ok)}
+  .chip.warn{background:var(--warnbg);border-color:rgba(255,196,107,.4);color:var(--warn)}
+  button.chip{cursor:pointer;font-family:var(--mono)}
+  button.chip:hover{border-color:rgba(87,224,255,.45);color:var(--accent)}
+  main{padding:16px 20px 40px;max-width:1180px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:14px 16px;
+          backdrop-filter:blur(8px);margin-bottom:14px}
+  section h2{margin:0 0 10px;font:600 11px/1.5 var(--mono);letter-spacing:.14em;color:var(--dim);
+             display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  section h2::before{content:"";width:14px;height:1px;background:var(--accent);opacity:.7;align-self:center}
+  .hint{color:var(--dim);font-size:12px}
+  .hint b{color:var(--fg);font-weight:600}
+  a{color:var(--accent)}
+  code{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px solid var(--line2);padding:1px 5px;border-radius:2px}
+  .banner{background:var(--panel2);border:1px solid var(--line);border-left:2px solid var(--accent);
+          border-radius:2px;padding:10px 12px;color:var(--muted);font-size:12.5px;margin-bottom:14px}
+  .banner b{color:var(--fg)}
+  .pill{font:600 10px/1.6 var(--mono);letter-spacing:.06em;padding:1px 6px;border-radius:2px;border:1px solid}
+  .pill.warn{color:var(--warn);border-color:rgba(255,196,107,.45);background:var(--warnbg)}
+  .pill.ref{color:var(--dim);border-color:var(--line)}
+  .badge{display:inline-block;border-radius:2px;padding:1px 6px;font:600 10.5px/1.6 var(--mono);letter-spacing:.03em}
+  .badge.active{background:rgba(126,226,168,.1);border:1px solid rgba(126,226,168,.4);color:var(--ok)}
+  .badge.pending{background:var(--warnbg);border:1px solid rgba(255,196,107,.4);color:var(--warn)}
+  .badge.archived{background:rgba(255,143,143,.08);border:1px solid rgba(255,143,143,.3);color:#ffb4b4}
+  .badge.dormant{background:rgba(140,160,190,.12);border:1px solid rgba(140,160,190,.4);color:#a9bdd6}
+  .badge.superseded{background:rgba(183,166,255,.1);border:1px solid rgba(183,166,255,.38);color:#c6b9ff}
+  .tag{font:600 10.5px/1.6 var(--mono);letter-spacing:.03em;padding:1px 6px;border-radius:2px}
+  .tag.keep{background:rgba(126,226,168,.1);color:var(--ok);border:1px solid rgba(126,226,168,.35)}
+  .tag.drop{background:rgba(255,143,143,.08);color:#ffb4b4;border:1px solid rgba(255,143,143,.3)}
+  .tag.sink{background:rgba(140,160,190,.12);color:#a9bdd6;border:1px solid rgba(140,160,190,.38)}
+  .empty{padding:18px 2px;color:var(--dim);font-size:12.5px}
+  .empty b{color:var(--fg)}
+  .err{background:rgba(255,143,143,.08);border:1px solid rgba(255,143,143,.35);color:#ffb4b4;
+       border-radius:2px;padding:9px 11px;font-size:12.5px}
+  button{padding:7px 11px;border:1px solid var(--line);border-radius:2px;background:var(--panel2);
+         color:var(--fg);font:500 12px/1.4 var(--mono);letter-spacing:.04em;cursor:pointer;transition:all .15s}
+  button:hover:not(:disabled){border-color:rgba(87,224,255,.45);color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.good{border-color:rgba(126,226,168,.45);color:var(--ok)}
+  button.good:hover:not(:disabled){border-color:var(--ok);background:rgba(126,226,168,.1)}
+  button.good.armed{border-color:var(--ok);background:rgba(126,226,168,.18);color:#d6ffe8}
+  button.bad{border-color:rgba(255,143,143,.35);color:#ffb4b4}
+  button.bad.armed{border-color:var(--bad);background:rgba(255,143,143,.16)}
+  footer{padding:0 20px 28px;max-width:1180px;color:var(--dim);font-size:11.5px;line-height:1.7}
+
+  /* 提议卡 */
+  .prop{background:var(--panel2);border:1px solid var(--line);border-radius:2px;margin-bottom:10px;overflow:hidden}
+  .prop.gone{opacity:.2;transition:opacity .5s}
+  .phd{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 12px;
+       border-bottom:1px solid var(--line2);background:rgba(8,14,24,.45)}
+  .phd .sim{font:700 15px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+  .phd .grow{flex:1}
+  .pbd{display:grid;grid-template-columns:1fr 1fr}
+  .pbd.one{grid-template-columns:1fr}
+  .mc{padding:10px 12px;border-right:1px solid var(--line2);min-width:0}
+  .mc:last-child{border-right:0}
+  .mc.keep{background:rgba(126,226,168,.045)}
+  .mc.drop{background:rgba(255,143,143,.035)}
+  .mc.sink{background:rgba(140,160,190,.05)}
+  .mh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+  .mt{font:13px/1.72 var(--sans);white-space:pre-wrap;word-break:break-word;
+      max-height:168px;overflow:auto;color:#e6f0fb}
+  .mf{font:11px/1.6 var(--mono);color:var(--dim);margin-top:7px}
+  .pft{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;border-top:1px solid var(--line2)}
+  .pft .grow{flex:1}
+  @media (max-width:820px){ .pbd{grid-template-columns:1fr} .mc{border-right:0;border-bottom:1px solid var(--line2)} }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>整理建议 <small>memex · 只提议不改原文，批准才动状态</small></h1>
+  <div class="chips">
+    <a class="chip" href="/">← 回面板</a>
+    <a class="chip" href="/panel/center.html">记忆中心</a>
+    <a class="chip" href="/panel/import.html">导入笔记</a>
+    <a class="chip" href="/panel/pending.html">待批准</a>
+    <a class="chip" href="/panel/auto.html">自动入库</a>
+    <a class="chip" href="/panel/sources.html">来源看板</a>
+    
+    <a class="chip" href="/panel/about.html">数字透明卡</a>
+    <button class="chip" type="button" id="reloadBtn">刷新</button>
+    <span class="chip" id="updChip">读取中…</span>
+  </div>
+</header>
+
+<main>
+  <div class="banner">
+    两类建议：<b>近重复</b>（同 scope facts，相似度落在 0.86~0.92，写入期没并掉）和
+    <b>沉睡候选</b>（激活值 &lt;0.05、重要度 &lt;0.5、90 天没被召回）。
+    批准只改<b>状态</b>：近重复把较旧那条标 <code>superseded</code> 并指向保留条（<b>两条原文都还在</b>），
+    沉睡把条目标 <code>dormant</code>（召回不再取它，可 <code>POST /memory/&lt;id&gt;/revive</code> 叫回）。
+    这里没有「删除」。
+  </div>
+
+  <section>
+    <h2>① 待处理 <span class="hint" id="hdr">读取中…</span></h2>
+    <div id="cards"><div class="empty">读取中…</div></div>
+    <div class="hint" id="opMsg" style="margin-top:10px"></div>
+  </section>
+</main>
+
+<footer>
+  建议来自 <code>POST /proposals/generate</code>（近重复扫全库 facts 两两余弦，沉睡按激活值/重要度/90 天未召回判）。
+  <b>退回（都不对）只标记这条建议</b>，不动任何记忆 —— 下次再生成时，同样的判据还会把它提出来。
+  合并/沉底都会写一条 <code>memory_changes</code>（<code>session_id=distill</code>），别人 bootstrap 时能看到。
+  本页不做批量，一条一条来。
+</footer>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const shortId = (id) => String(id || "").slice(0, 8);
+
+function ts2text(t) {
+  if (!t) return "—";
+  const ms = Number(t) > 1e12 ? Number(t) : Number(t) * 1000;
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? "—" : d.toLocaleString("zh-CN", { hour12: false }).slice(5, 16);
+}
+function agoDays(t) {
+  const n = Number(t);
+  if (!n) return "";
+  const days = Math.floor((Date.now() / 1000 - (n > 1e12 ? n / 1000 : n)) / 86400);
+  if (days <= 0) return "今天";
+  return days + " 天前";
+}
+function hhmm() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function msg(text, bad) {
+  const el = $("#opMsg");
+  el.className = bad ? "err" : "hint";
+  el.textContent = text || "";
+}
+
+async function getJson(url, opt) {
+  const r = await fetch(url, opt);
+  let j = null;
+  try { j = await r.json(); } catch (_) {}
+  if (!r.ok || !j || j.ok === false) {
+    const e = new Error((j && j.error) || ("HTTP " + r.status));
+    e.status = r.status;
+    throw e;
+  }
+  return j;
+}
+
+let ITEMS = [];
+const timers = {};
+
+/* 与后端 distill._pick 同规则：created_at 新的保留；同时间取重要度高的 */
+function pickKeep(mems) {
+  const sorted = mems.slice().sort((a, b) =>
+    (Number(b.created_at) - Number(a.created_at)) || (Number(b.importance) - Number(a.importance)));
+  return sorted.length ? sorted[0].id : "";
+}
+
+const KIND_LABEL = { near_dup: "近重复", stale: "沉睡候选" };
+
+function memBlock(m, role) {
+  // role: keep / drop / sink / plain
+  const cls = role === "keep" ? "mc keep" : (role === "drop" ? "mc drop" : (role === "sink" ? "mc sink" : "mc"));
+  const tag = role === "keep" ? '<span class="tag keep">较新 · 保留这条</span>'
+    : role === "drop" ? '<span class="tag drop">较旧 · 合并后标 superseded</span>'
+    : role === "sink" ? '<span class="tag sink">将标 dormant（可唤醒）</span>'
+    : "";
+  const st = String(m.status || "active");
+  return '<div class="' + cls + '" data-mid="' + esc(m.id) + '">'
+    + '<div class="mh"><span class="badge ' + esc(st) + '">' + esc(st) + "</span>" + tag
+    + '<span class="hint">重要度 ' + Number(m.importance || 0).toFixed(2) + "</span></div>"
+    + '<div class="mt">' + esc(String(m.text || "").trim() || "(空正文)") + "</div>"
+    + '<div class="mf">id ' + esc(shortId(m.id)) + " · " + esc((m.scope || "") + "/" + (m.kind || ""))
+    + " · 入库 " + esc(ts2text(m.created_at)) + "（" + esc(agoDays(m.created_at)) + "）</div>"
+    + "</div>";
+}
+
+function propHtml(p) {
+  const mems = Array.isArray(p.memories) ? p.memories : [];
+  const kind = String(p.kind || "");
+  const sim = p.payload && p.payload.sim != null ? Number(p.payload.sim) : null;
+  const keepId = kind === "near_dup" ? pickKeep(mems) : "";
+
+  let head = '<div class="phd"><span class="pill ' + (kind === "near_dup" ? "warn" : "ref") + '">'
+    + esc(KIND_LABEL[kind] || kind) + "</span>";
+  if (sim != null) {
+    head += '<span class="sim">' + sim.toFixed(4) + "</span><span class=\"hint\">相似度 · 阈值 0.86 ≤ sim &lt; 0.92</span>";
+  }
+  head += '<span class="grow"></span><span class="hint">#' + esc(p.id) + " · 生成 "
+    + esc(ts2text(p.created_at)) + "</span></div>";
+
+  let body = "";
+  if (kind === "stale") {
+    const m = mems[0] || {};
+    body = '<div class="pbd one">'
+      + memBlock(m, "sink")
+      + "</div>";
+  } else {
+    body = '<div class="pbd two">'
+      + mems.map((m) => memBlock(m, String(m.id) === String(keepId) ? "keep" : "drop")).join("")
+      + "</div>";
+  }
+
+  const actLabel = kind === "stale" ? "沉底（可唤醒）" : "合并（保留新的）";
+  const rejLabel = kind === "stale" ? "都不对（继续留着）" : "都不对（保留各自）";
+  const note = kind === "stale"
+    ? "沉底后召回不再取它；原文一字不动，<code>/revive</code> 能叫回"
+    : "合并只改状态：较旧那条标 superseded 指向保留条，两条原文都还在";
+
+  const foot = '<div class="pft">'
+    + '<button type="button" class="good" data-act="apply" data-id="' + esc(p.id) + '"'
+    + ' data-label="' + esc(actLabel) + '">' + esc(actLabel) + "</button>"
+    + '<button type="button" class="bad" data-act="reject" data-id="' + esc(p.id) + '"'
+    + ' data-label="' + esc(rejLabel) + '">' + esc(rejLabel) + "</button>"
+    + '<span class="grow"></span><span class="hint">' + note + "</span></div>";
+
+  return '<article class="prop" data-id="' + esc(p.id) + '" data-kind="' + esc(kind) + '">'
+    + head + body + foot + "</article>";
+}
+
+function render() {
+  const nNear = ITEMS.filter((p) => p.kind === "near_dup").length;
+  const nStale = ITEMS.filter((p) => p.kind === "stale").length;
+  $("#hdr").innerHTML = ITEMS.length
+    ? "共 <b>" + ITEMS.length + "</b> 条 · 近重复 " + nNear + " · 沉睡 " + nStale
+    : "";
+  if (!ITEMS.length) {
+    $("#cards").innerHTML = '<div class="empty"><b>没有待处理的整理建议。</b><br>'
+      + "这个页只在「库里有近重复（相似度 0.86~0.92）或沉睡条目（激活值 &lt;0.05、重要度 &lt;0.5、90 天没被召回）」"
+      + "且有人跑过生成时才有东西 —— 空不是故障。<br>"
+      + "要生成一批：<code>curl -X POST http://127.0.0.1:8901/proposals/generate -d '{}'</code>"
+      + "（只写建议表，不动记忆；阈值改了要先预登记）。</div>";
+    return;
+  }
+  $("#cards").innerHTML = ITEMS.map(propHtml).join("");
+}
+
+async function load() {
+  const chip = $("#updChip");
+  try {
+    const d = await getJson("/proposals?status=open&limit=100");
+    ITEMS = Array.isArray(d.items) ? d.items : [];
+    render();
+    chip.className = "chip ok";
+    chip.textContent = "更新 " + hhmm() + " · 待处理 " + ITEMS.length + " 条";
+    msg("");
+  } catch (e) {
+    $("#cards").innerHTML = '<div class="err">读 <code>/proposals</code> 失败：' + esc(e.message)
+      + "（后端没上这条路由时这里会 404）</div>";
+    chip.className = "chip warn";
+    chip.textContent = "接口不可用";
+  }
+}
+
+/* 一次点击只是「上膛」，5 秒内再点才真发请求 —— apply 会改库状态，不给误触机会 */
+function arm(btn) {
+  if (btn.dataset.armed === "1") return true;
+  btn.dataset.armed = "1";
+  btn.textContent = "确认" + (btn.dataset.act === "apply" ? "执行" : "退回");
+  btn.classList.add("armed");
+  const key = btn.dataset.act + ":" + btn.dataset.id;
+  clearTimeout(timers[key]);
+  timers[key] = setTimeout(() => {
+    btn.dataset.armed = "0";
+    btn.textContent = btn.dataset.label;
+    btn.classList.remove("armed");
+  }, 5000);
+  return false;
+}
+
+async function decide(id, act, btn) {
+  if (!arm(btn)) {
+    msg(act === "apply"
+      ? "再点一次确认：这一步会改库状态（" + (btn.dataset.label || "") + "）"
+      : "再点一次确认退回（只标记建议，不动记忆）");
+    return;
+  }
+  const card = document.querySelector('.prop[data-id="' + id + '"]');
+  const btns = card ? [...card.querySelectorAll("button")] : [];
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    const r = await getJson("/proposals/" + id + "/" + act, { method: "POST" });
+    if (card) card.classList.add("gone");
+    if (act === "apply") {
+      msg("已批准 #" + id + "：" + (r.note || "已执行") + " · 原文都在，可在库里查", false);
+    } else {
+      msg("已退回 #" + id + "：只标记这条建议，记忆没动；下次生成还会再提", false);
+    }
+    ITEMS = ITEMS.filter((p) => String(p.id) !== String(id));
+    setTimeout(() => { render(); load(); }, 450);
+  } catch (e) {
+    msg("操作失败：" + e.message, true);
+    btns.forEach((b) => { b.disabled = false; b.dataset.armed = "0"; b.textContent = b.dataset.label; b.classList.remove("armed"); });
+  }
+}
+
+$("#cards").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (b && !b.disabled) decide(b.dataset.id, b.dataset.act, b);
+});
+$("#reloadBtn").addEventListener("click", load);
+load();
+</script>
+
+</body>
+</html>

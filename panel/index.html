@@ -154,7 +154,14 @@
 </style>
 </head>
 <body>
-<header>
+<header style="position:relative">
+  <div class="navlinks" style="position:absolute;right:18px;top:14px;display:flex;gap:8px">
+    <a href="/panel/audit.html" style="font:500 11px/1 var(--mono,monospace);color:#8b93a7;text-decoration:none;border:1px solid #2a3142;border-radius:2px;padding:7px 10px">审核</a>
+    <a href="/panel/import.html" style="font:500 11px/1 var(--mono,monospace);color:#8b93a7;text-decoration:none;border:1px solid #2a3142;border-radius:2px;padding:7px 10px">导入笔记</a>
+    <a href="/panel/auto.html" style="font:500 11px/1 var(--mono,monospace);color:#8b93a7;text-decoration:none;border:1px solid #2a3142;border-radius:2px;padding:7px 10px">自动入库</a>
+    <a href="/panel/proposals.html" style="font:500 11px/1 var(--mono,monospace);color:#8b93a7;text-decoration:none;border:1px solid #2a3142;border-radius:2px;padding:7px 10px">整理建议</a>
+    <a href="/panel/sources.html" style="font:500 11px/1 var(--mono,monospace);color:#8b93a7;text-decoration:none;border:1px solid #2a3142;border-radius:2px;padding:7px 10px">来源</a>
+  </div>
   <h1>memex 召回面板 <small>这一条为什么是它 —— 四臂名次 / 重排分 / 衰减 / 边</small></h1>
   <div class="chips" id="chips"><span class="chip">加载中…</span></div>
   <div class="citebar">

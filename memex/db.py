@@ -21,7 +21,7 @@ import numpy as np
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "memex.db"
 
-SCHEMA_VERSION = 3  # v3：core 块 pinned / core_slot
+SCHEMA_VERSION = 5  # v5：变更事件 / 蒸馏提议（公开版裁掉 v6+ 的任务中枢）
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memories (
@@ -63,6 +63,35 @@ CREATE TABLE IF NOT EXISTS recall_log (
 CREATE TABLE IF NOT EXISTS schema_meta (version INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_mem_status ON memories(status);
 CREATE INDEX IF NOT EXISTS idx_mem_scope ON memories(scope, status);
+CREATE TABLE IF NOT EXISTS memory_changes (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL,
+    op TEXT NOT NULL,
+    memory_id TEXT NOT NULL,
+    related_id TEXT NOT NULL DEFAULT '',
+    scope TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_changes_ts ON memory_changes(ts);
+CREATE TABLE IF NOT EXISTS agent_cursor (
+    agent TEXT PRIMARY KEY,
+    cursor INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS distill_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    memory_ids TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER NOT NULL DEFAULT 0,
+    decided_by TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_proposals_status ON distill_proposals(status, id);
 """
 
 

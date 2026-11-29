@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>memex · 审核</title>
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#12151c; --panel2:#171b24; --line:#242a36;
+    --fg:#e6e9ef; --dim:#8b93a7; --acc:#4d6bfe; --ok:#2ea36f; --bad:#d9534f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  header{position:sticky;top:0;z-index:5;background:rgba(11,13,18,.92);
+         backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+  .bar{display:flex;align-items:center;gap:12px;padding:14px 0}
+  .brand{font-weight:600;font-size:16px;letter-spacing:.3px}
+  .brand small{color:var(--dim);font-weight:400;margin-left:8px;font-size:12px}
+  .count{color:var(--dim);font-size:13px}
+  .sp{flex:1}
+  button{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);
+         border-radius:8px;padding:7px 13px;cursor:pointer;transition:.15s}
+  button:hover{border-color:#39435a;background:#1d2330}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+  button.primary:hover{background:#5b77ff}
+  button.ok{background:#173a2b;border-color:#245b41;color:#a9e6c8}
+  button.bad{background:#3a1d1d;border-color:#5b2b2b;color:#f0b4b4}
+  button:disabled{opacity:.42;cursor:not-allowed}
+  .filters{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 14px}
+  .chip{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);
+        background:var(--panel);color:var(--dim);cursor:pointer}
+  .chip.on{border-color:var(--acc);color:#cfd8ff;background:#182143}
+  input[type=search]{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+        color:var(--fg);padding:7px 11px;width:240px;font:inherit}
+  main{max-width:1040px;margin:0 auto;padding:20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        padding:14px 16px;margin-bottom:12px}
+  .card.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+  .row1{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .cb{width:16px;height:16px;accent-color:var(--acc);cursor:pointer}
+  .badge{font-size:11px;padding:2px 8px;border-radius:6px;background:#1b2230;
+         color:#9fb0d0;border:1px solid #253046}
+  .badge.src{background:#2a2233;border-color:#3d2f4d;color:#d3b8f0}
+  .badge.imp{background:#332a1b;border-color:#4d3f25;color:#f0d9a8}
+  .time{color:var(--dim);font-size:12px;margin-left:auto}
+  .txt{white-space:pre-wrap;word-break:break-word;color:#cfd4e0}
+  .txt.clip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .more{color:var(--acc);font-size:12px;cursor:pointer;user-select:none;margin-top:4px;display:inline-block}
+  .acts{display:flex;gap:8px;margin-top:10px}
+  .empty{text-align:center;color:var(--dim);padding:60px 0}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
+         background:#1b2333;border:1px solid #2c3a56;border-radius:10px;padding:9px 16px;
+         font-size:13px;opacity:0;transition:.25s;pointer-events:none}
+  .toast.on{opacity:1}
+  footer{color:#5b6377;font-size:12px;text-align:center;padding:24px 0 40px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="bar">
+      <a class="brand" href="/panel/center.html" style="text-decoration:none;color:inherit">← 记忆中心</a><div class="brand" style="margin-left:4px">审核<small>待批准</small></div>
+      <div class="count" id="cnt">…</div>
+      <div class="sp"></div>
+      <input type="search" id="q" placeholder="搜索正文 / 来源">
+      <button id="refresh">刷新</button>
+    </div>
+    <div class="filters" id="filters"></div>
+  </div>
+</header>
+<main>
+  <div class="row1" id="bulkbar" style="display:none">
+    <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+      <input type="checkbox" class="cb" id="all"> 全选
+    </label>
+    <span class="count" id="selcount">已选 0</span>
+    <div class="sp"></div>
+    <button class="ok" id="approveSel">批准选中</button>
+    <button class="bad" id="rejectSel">驳回选中</button>
+  </div>
+  <div id="list"></div>
+</main>
+<div class="toast" id="toast"></div>
+<footer>批准 = active（参与召回）；驳回 = archived（可恢复）。此页只改 status，不动正文。</footer>
+<script>
+const API = "";
+let all = [], filters = {source:"", q:""}, sel = new Set();
+
+const $ = s => document.querySelector(s);
+const esc = s => (s||"").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function ago(ts){
+  const d = Date.now()/1000 - ts;
+  if (d < 60) return "刚刚";
+  if (d < 3600) return Math.floor(d/60)+" 分钟前";
+  if (d < 86400) return Math.floor(d/3600)+" 小时前";
+  return Math.floor(d/86400)+" 天前";
+}
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on");
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),1600); }
+
+async function load(){
+  $("#cnt").textContent = "加载中…";
+  try{
+    const r = await fetch(API + "/memories?status=pending&limit=500");
+    const j = await r.json();
+    all = (j.items||[]);
+    renderFilters(); render();
+  }catch(e){ $("#cnt").textContent = "读取失败：" + e.message; }
+}
+function renderFilters(){
+  const box = $("#filters");
+  const sources = [...new Set(all.map(x=>x.source||"-"))];
+  box.innerHTML = [`<span class="chip ${filters.source?"":"on"}" data-src="">全部 ${all.length}</span>`]
+    .concat(sources.map(s=>`<span class="chip ${filters.source===s?"on":""}" data-src="${esc(s)}">${esc(s)} ${all.filter(x=>x.source===s).length}</span>`))
+    .join("");
+  box.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{ filters.source=c.dataset.src; renderFilters(); render(); });
+}
+function visible(){
+  const q = filters.q.trim().toLowerCase();
+  return all.filter(x =>
+    (!filters.source || (x.source||"-")===filters.source) &&
+    (!q || (x.text||"").toLowerCase().includes(q) || (x.source||"").toLowerCase().includes(q)));
+}
+function render(){
+  const list = $("#list"), items = visible();
+  $("#cnt").textContent = `${items.length} 条待批` + (all.length!==items.length ? ` / 共 ${all.length}` : "");
+  $("#bulkbar").style.display = items.length ? "flex" : "none";
+  if (!items.length){
+    list.innerHTML = `<div class="empty">没有待批准的条目 🎉<br><span style="font-size:12px">新写入的记忆会先停在这里</span></div>`;
+    return;
+  }
+  list.innerHTML = items.map(x=>{
+    const on = sel.has(x.id);
+    return `<div class="card ${on?"sel":""}" data-id="${x.id}">
+      <div class="row1">
+        <input type="checkbox" class="cb pick" ${on?"checked":""}>
+        <span class="badge src">${esc(x.source||"-")}</span>
+        <span class="badge">${esc(x.scope||"")}/${esc(x.kind||"")}</span>
+        ${x.importance!=null?`<span class="badge imp">重要度 ${Number(x.importance).toFixed(2)}</span>`:""}
+        <span class="time">${ago(x.created_at||0)}</span>
+      </div>
+      <div class="txt clip">${esc(x.text)}</div>
+      ${(x.text||"").length>140?'<span class="more">展开全文</span>':""}
+      <div class="acts">
+        <button class="ok act" data-act="approve">批准</button>
+        <button class="bad act" data-act="reject">驳回</button>
+      </div>
+    </div>`;
+  }).join("");
+  list.querySelectorAll(".card").forEach(card=>{
+    const id = card.dataset.id;
+    card.querySelector(".pick").onchange = e => {
+      e.target.checked ? sel.add(id) : sel.delete(id);
+      card.classList.toggle("sel", e.target.checked); syncSel();
+    };
+    const more = card.querySelector(".more");
+    if (more) more.onclick = e => {
+      const t = card.querySelector(".txt");
+      const clipped = t.classList.toggle("clip");
+      e.target.textContent = clipped ? "展开全文" : "收起";
+    };
+    card.querySelectorAll(".act").forEach(b=> b.onclick = () => one(id, b.dataset.act, card));
+  });
+  syncSel();
+}
+function syncSel(){
+  $("#selcount").textContent = "已选 " + sel.size;
+  $("#approveSel").disabled = !sel.size;
+  $("#rejectSel").disabled = !sel.size;
+  $("#all").checked = sel.size>0 && sel.size===visible().length;
+}
+async function one(id, act, card){
+  card.style.opacity = .5;
+  try{
+    const r = await fetch(API + `/memory/${encodeURIComponent(id)}/${act}`, {method:"POST"});
+    const j = await r.json().catch(()=>({}));
+    if (!r.ok || j.ok===false) throw new Error(j.error || ("HTTP "+r.status));
+    all = all.filter(x=>x.id!==id); sel.delete(id);
+    renderFilters(); render();
+    toast(act==="approve" ? "已批准" : "已驳回");
+  }catch(e){ card.style.opacity = 1; toast("失败：" + e.message); }
+}
+async function batch(act){
+  const ids = [...sel]; if(!ids.length) return;
+  if(!confirm(`${act==="approve"?"批准":"驳回"} ${ids.length} 条？`)) return;
+  for(const id of ids){
+    const card = document.querySelector(`.card[data-id="${id}"]`);
+    await one(id, act, card || document.createElement("div"));
+  }
+}
+$("#refresh").onclick = load;
+$("#q").oninput = e => { filters.q = e.target.value; render(); };
+$("#all").onchange = e => {
+  const items = visible();
+  if (e.target.checked) items.forEach(x=>sel.add(x.id)); else sel.clear();
+  render();
+};
+$("#approveSel").onclick = () => batch("approve");
+$("#rejectSel").onclick = () => batch("reject");
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

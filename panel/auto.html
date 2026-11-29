@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>memex 面板 · 自动入库（7 天内可撤销）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%237ee2a8'/%3E%3C/svg%3E">
+<style>
+  /* 同 index.html 一套设计系统。本页是「自动档的回执台」：只读汇总 + 逐条撤销（可恢复）。 */
+  :root{
+    --bg:#04070c; --panel:rgba(7,12,21,.82); --panel2:rgba(12,20,33,.6);
+    --line:rgba(122,190,255,.15); --line2:rgba(122,190,255,.08);
+    --fg:#eaf3ff; --muted:#8fa3ba; --dim:#8fa3ba;
+    --accent:#57e0ff; --ok:#7ee2a8; --warn:#ffc46b; --warnbg:rgba(255,196,107,.08); --bad:#ff8f8f;
+    --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace;
+    --serif:"Noto Serif SC",Georgia,"Songti SC",serif;
+    --sans:"Noto Sans SC","Microsoft YaHei UI","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:
+    radial-gradient(1100px 700px at 62% 30%,rgba(24,64,100,.5),transparent 62%),
+    radial-gradient(700px 500px at 10% 90%,rgba(76,54,140,.3),transparent 60%),
+    var(--bg);color:var(--fg);font:13.5px/1.65 var(--sans);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+    background-image:linear-gradient(rgba(122,190,255,.05) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(122,190,255,.05) 1px,transparent 1px);
+    background-size:64px 64px;mask-image:radial-gradient(70% 60% at 50% 40%,#000 30%,transparent 85%)}
+  header,main,footer{position:relative;z-index:1}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  header{background:linear-gradient(180deg,rgba(4,7,12,.94),rgba(4,7,12,.78));backdrop-filter:blur(8px);
+         border-bottom:1px solid var(--line);padding:14px 20px 12px;position:sticky;top:0;z-index:9}
+  h1{margin:0 0 8px;font:700 20px/1.2 var(--serif);letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  h1 small{font:500 10.5px/1.5 var(--mono);letter-spacing:.08em;color:var(--dim)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:2px;padding:4px 8px;
+        font:500 11px/1.6 var(--mono);letter-spacing:.03em;color:var(--dim);text-decoration:none}
+  .chip b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+  .chip.ok{background:rgba(126,226,168,.08);border-color:rgba(126,226,168,.35);color:var(--ok)}
+  .chip.warn{background:var(--warnbg);border-color:rgba(255,196,107,.4);color:var(--warn)}
+  button.chip{cursor:pointer;font-family:var(--mono)}
+  button.chip:hover{border-color:rgba(87,224,255,.45);color:var(--accent)}
+  main{padding:16px 20px 40px;max-width:1180px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:14px 16px;
+          backdrop-filter:blur(8px);margin-bottom:14px}
+  section h2{margin:0 0 10px;font:600 11px/1.5 var(--mono);letter-spacing:.14em;color:var(--dim);
+             display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  section h2::before{content:"";width:14px;height:1px;background:var(--accent);opacity:.7;align-self:center}
+  .hint{color:var(--dim);font-size:12px}
+  .hint b{color:var(--fg);font-weight:600}
+  a{color:var(--accent)}
+  code{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px solid var(--line2);padding:1px 5px;border-radius:2px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+  .card{background:var(--panel2);border:1px solid var(--line2);border-radius:2px;padding:12px 14px;position:relative}
+  .card.pass{border-color:rgba(126,226,168,.35)}
+  .card.fail{border-color:rgba(255,143,143,.45);background:rgba(255,143,143,.06)}
+  .card .k{font:500 10.5px/1.5 var(--mono);letter-spacing:.1em;color:var(--dim);text-transform:uppercase;
+           display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .card .v{font:700 27px/1.15 var(--serif);font-variant-numeric:tabular-nums;margin:3px 0 1px}
+  .card .v .u{font-size:13px;color:var(--dim);font-weight:400;margin-left:2px}
+  .card .s{font:11.5px/1.6 var(--mono);color:var(--dim)}
+  .card .c{font:12px/1.6 var(--sans);color:var(--muted);margin-top:6px;border-top:1px dashed var(--line2);padding-top:6px}
+  .pill{font:600 10px/1.6 var(--mono);letter-spacing:.06em;padding:1px 6px;border-radius:2px;border:1px solid}
+  .pill.ok{color:var(--ok);border-color:rgba(126,226,168,.45);background:rgba(126,226,168,.08)}
+  .pill.bad{color:var(--bad);border-color:rgba(255,143,143,.45);background:rgba(255,143,143,.08)}
+  .pill.ref{color:var(--dim);border-color:var(--line)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;font:500 10.5px/1.5 var(--mono);letter-spacing:.08em;color:var(--dim);
+     border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+  td{border-bottom:1px solid var(--line2);padding:8px;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  tr.gone{opacity:.25;transition:opacity .6s}
+  td.num{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .txt{cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
+       overflow:hidden;word-break:break-word}
+  .txt.open{display:block}
+  .txt:hover{color:var(--accent)}
+  .id{font-family:var(--mono);font-size:10.5px;color:var(--dim);word-break:break-all;margin-top:2px}
+  .left{color:var(--warn)}
+  .left.dead{color:var(--dim)}
+  .sim{color:var(--warn)}
+  .empty{padding:16px 2px;color:var(--dim);font-size:12.5px}
+  .empty a{color:var(--accent)}
+  .err{background:rgba(255,143,143,.08);border:1px solid rgba(255,143,143,.35);color:#ffb4b4;
+       border-radius:2px;padding:9px 11px;font-size:12.5px;margin:0}
+  .banner{background:var(--panel2);border:1px solid var(--line);border-left:2px solid var(--accent);
+          border-radius:2px;padding:10px 12px;color:var(--muted);font-size:12.5px;margin-bottom:14px}
+  .banner b{color:var(--fg)}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+  .bar .grow{flex:1}
+  button{padding:6px 10px;border:1px solid var(--line);border-radius:2px;background:var(--panel2);
+         color:var(--fg);font:500 11.5px/1.4 var(--mono);letter-spacing:.04em;cursor:pointer;transition:all .15s}
+  button:hover:not(:disabled){border-color:rgba(87,224,255,.45);color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.bad{border-color:rgba(255,143,143,.4);color:#ffb4b4}
+  button.bad:hover:not(:disabled){border-color:var(--bad);background:rgba(255,143,143,.08)}
+  button.bad.armed{border-color:var(--bad);background:rgba(255,143,143,.16);color:#ffd0d0}
+  footer{padding:0 20px 28px;max-width:1180px;color:var(--dim);font-size:11.5px;line-height:1.7}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>自动入库 <small>memex · 干净短事实直接 active，7 天内可撤销</small></h1>
+  <div class="chips">
+    <a class="chip" href="/">← 回面板</a>
+    <a class="chip" href="/panel/import.html">导入笔记</a>
+    <a class="chip" href="/panel/pending.html">待批准</a>
+    <a class="chip" href="/panel/proposals.html">整理建议</a>
+    <a class="chip" href="/panel/sources.html">来源看板</a>
+    
+    <a class="chip" href="/panel/about.html">数字透明卡</a>
+    <button class="chip" type="button" id="reloadBtn">刷新</button>
+    <span class="chip" id="updChip">读取中…</span>
+  </div>
+</header>
+
+<main>
+  <div class="banner">
+    自动档只收 <b>facts</b>、非导入、≤1200 字、重要度 ≤0.8 的条目；导入 / 长文 / 高重要度 / 和旧条目相似度
+    落在 0.86~0.92 的，仍然进 <a href="/panel/pending.html">待批准</a>。
+    这里撤销 = 改成 <code>archived</code>（<b>可恢复，不是删库</b>），只对手动点过的那一条生效。
+  </div>
+
+  <section>
+    <h2>① 四项指标 <span class="hint">全部来自 <code>GET /auto/stats?days=7</code>；分母写在卡片里</span></h2>
+    <div class="cards" id="cards"><div class="empty">读取中…</div></div>
+    <div class="hint" id="caliber" style="margin-top:10px">
+      比例分母 = 近 7 天自动入库 + <b>当前</b>待批条数；撤销率分母 = 近 7 天自动入库 + 近 7 天撤销次数。
+      样本 &lt;5 只标「样本小」，不给达标/不达标 —— 1/1 = 100% 不构成信号。阈值见
+      <code>docs/写入分级-20261124.md</code>（比例 &gt;70%、撤销率 &lt;5%）。
+    </div>
+  </section>
+
+  <section>
+    <h2>② 最近 7 天自动入库 <span class="hint" id="listHdr">读取中…</span></h2>
+    <div id="body"><div class="empty">读取中…</div></div>
+    <div class="bar">
+      <span class="hint" id="opMsg"></span>
+      <span class="grow"></span>
+      <span class="hint">撤销按钮要点两次：第一下变「确认撤销」，5 秒内再点才发请求。</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  只列 <code>status=active</code> 且 <code>meta.auto_approved=1</code>、写入时间在 7 天内的条目；
+  窗口过后的条目仍留在库里，只是这里不再给撤销按钮（后端 <code>/undo</code> 只认
+  <code>auto_approved</code>，窗口由本页约束）。撤销会写一条 <code>memory_changes</code>
+  （<code>session_id=undo</code>），撤销率就是从这张表数出来的。
+</footer>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => (n == null ? "—" : Number(n).toLocaleString("zh-CN"));
+const pct1 = (x) => (x == null ? "—" : (Number(x) * 100).toFixed(1) + "%");
+const shortId = (id) => String(id || "").slice(0, 8);
+
+function ts2text(t) {
+  if (!t) return "—";
+  const ms = Number(t) > 1e12 ? Number(t) : Number(t) * 1000;   // 秒或毫秒都认
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? "—" : d.toLocaleString("zh-CN", { hour12: false }).slice(5);
+}
+function hhmm() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return p(d.getHours()) + ":" + p(d.getMinutes());
+}
+
+function msg(text, bad) {
+  const el = $("#opMsg");
+  el.className = bad ? "err" : "hint";
+  el.textContent = text || "";
+}
+
+async function getJson(url, opt) {
+  const r = await fetch(url, opt);
+  let j = null;
+  try { j = await r.json(); } catch (_) {}
+  if (!r.ok || !j || j.ok === false) {
+    const e = new Error((j && j.error) || ("HTTP " + r.status));
+    e.status = r.status;
+    throw e;
+  }
+  return j;
+}
+
+/* ---------- ① 四张卡 ---------- */
+function pill(cls, text) { return '<span class="pill ' + cls + '">' + esc(text) + "</span>"; }
+
+function cardHtml(o) {
+  return '<div class="card ' + (o.cls || "") + '" id="' + o.id + '" data-v="' + esc(o.raw) + '">'
+    + '<div class="k"><span>' + esc(o.name) + "</span>" + o.pill + "</div>"
+    + '<div class="v">' + o.val + "</div>"
+    + '<div class="s">' + o.sub + "</div>"
+    + '<div class="c">' + o.cal + "</div></div>";
+}
+
+function renderCards(s) {
+  const auto = Number(s.auto_active || 0), undone = Number(s.undone || 0);
+  const pending = Number(s.pending || 0), active = Number(s.active || 0);
+  const nAuto = auto + pending;      // 比例的分母
+  const nUndo = auto + undone;       // 撤销率的分母
+
+  const pAuto = nAuto < 5
+    ? pill("ref", "样本小 n=" + nAuto)
+    : (Number(s.auto_ratio) > 0.7 ? pill("ok", "达标") : pill("bad", "不达标"));
+  const pUndo = nUndo < 5
+    ? pill("ref", "样本小 n=" + nUndo)
+    : (Number(s.undo_rate) < 0.05 ? pill("ok", "达标") : pill("bad", "超阈值"));
+
+  // 「比例 0% 但撤销率 100%」这种组合要先解释清楚，不然看着像系统坏了
+  const ratioNote = (auto === 0 && pending === 0)
+    ? "近 7 天既没有自动入库、也没有待批 —— 样本为空，比例没有意义"
+    : (auto === 0
+        ? "近 7 天没有自动入库：写入要么走了显式档（面板手动写 / <code>/mm 记住</code>），要么全进了待批"
+        : "自动入库 " + auto + " 条，占「自动 + 待批」的 " + pct1(s.auto_ratio));
+  // 撤销率单独解释：有撤销、但一条存活的自动条目都没有，说明都被人撤了或滚出 7 天窗口
+  const undoNote = (undone > 0 && auto === 0)
+    ? "近 7 天已撤销 " + undone + " 条、当前没有存活的自动条目 —— 这些写入要么被人工撤掉，要么已滚出 7 天窗口"
+    : "超了说明自动档放太松，该收紧阈值";
+
+  $("#cards").innerHTML = [
+    cardHtml({
+      id: "cAuto", name: "自动入库比例", val: pct1(s.auto_ratio), raw: s.auto_ratio,
+      pill: pAuto, cls: pAuto.indexOf("bad") >= 0 ? "fail" : (pAuto.indexOf("ok") >= 0 ? "pass" : ""),
+      sub: "自动 " + auto + " / (自动 " + auto + " + 待批 " + pending + ")",
+      cal: "目标 &gt;70% · " + ratioNote,
+    }),
+    cardHtml({
+      id: "cUndo", name: "撤销率", val: pct1(s.undo_rate), raw: s.undo_rate,
+      pill: pUndo, cls: pUndo.indexOf("bad") >= 0 ? "fail" : (pUndo.indexOf("ok") >= 0 ? "pass" : ""),
+      sub: "撤销 " + undone + " / (自动 " + auto + " + 撤销 " + undone + ")",
+      cal: "目标 &lt;5% · " + undoNote,
+    }),
+    cardHtml({
+      id: "cPend", name: "待批条数", val: fmt(pending), raw: pending,
+      pill: pill("ref", "当前队列"),
+      sub: "占 active 的 " + (active ? pct1(pending / active) : "—"),
+      cal: "文档目标是「中位 &lt;5 条/天」；后端暂不返中位，这里只看当前队列长度",
+    }),
+    cardHtml({
+      id: "cAct", name: "active 总数", val: fmt(active), raw: active,
+      pill: pill("ref", "含非自动"),
+      sub: "其中自动入库 " + auto + " 条（近 7 天）",
+      cal: "全库 active（不只自动档）· 来源 <code>/auto/stats</code>",
+    }),
+  ].join("");
+}
+
+/* ---------- ② 列表 ---------- */
+function leftText(autoUntil) {
+  if (!autoUntil) return { text: "—", dead: true, cls: "" };
+  const ms = Number(autoUntil) * 1000 - Date.now();
+  if (!isFinite(ms)) return { text: "—", dead: true, cls: "" };
+  if (ms <= 0) return { text: "窗口已过", dead: true, cls: "dead" };
+  const days = Math.ceil(ms / 86400000);
+  return { text: days === 0 ? "还剩不到 1 天" : "还剩 " + days + " 天", dead: false, cls: "" };
+}
+
+function renderRows(items) {
+  $("#listHdr").innerHTML = items.length
+    ? "共 <b>" + items.length + "</b> 条 · 按入库时间倒序 · 点正文看全文"
+    : "";
+  if (!items.length) {
+    $("#body").innerHTML = '<div class="empty">最近 7 天没有自动入库。'
+      + '新写入要么走了显式档（面板「手写一条」/ <code>/mm 记住</code>），要么还停在'
+      + ' <a href="/panel/pending.html">待批准</a>。'
+      + '这条空不是故障：<code>/auto/stats</code> 里 auto_active=0 就长这样。</div>';
+    return;
+  }
+  const tr = items.map((r, i) => {
+    const t = String(r.text || "").replace(/\s+/g, " ").trim();
+    const lf = leftText(r.auto_until);
+    const sim = (r.top_sim == null || r.top_sim === "")
+      ? "—"
+      : '<span class="sim" title="写入时与同 scope 现有 active 的最高相似度">' + Number(r.top_sim).toFixed(3) + "</span>";
+    return '<tr data-id="' + esc(r.id) + '">'
+      + '<td class="num">' + (i + 1) + "</td>"
+      + '<td><div class="txt" title="点一下展开/收起">' + esc(t || "(空正文)") + "</div>"
+      + '<div class="id">' + esc(r.id) + " · " + esc((r.scope || "") + "/" + (r.kind || ""))
+      + " · " + esc(r.source || "?") + "</div></td>"
+      + '<td class="num">' + esc(ts2text(r.created_at)) + "</td>"
+      + '<td class="num"><span class="left ' + lf.cls + '">' + esc(lf.text) + "</span></td>"
+      + '<td class="num">' + sim + "</td>"
+      + '<td class="num"><button type="button" class="bad" data-act="undo" data-id="' + esc(r.id) + '"'
+      + (lf.dead ? " disabled title=\"超出 7 天窗口，这边不给撤销\"" : "") + ">撤销</button></td>"
+      + "</tr>";
+  }).join("");
+  $("#body").innerHTML = '<table><thead><tr><th style="width:36px">#</th><th>正文（3 行截断）</th>'
+    + '<th>入库时间</th><th>可撤销窗口</th><th title="top_sim：写入时与同 scope 现有 active 的最高相似度">top_sim</th>'
+    + "<th>操作</th></tr></thead><tbody id=\"autoBody\">" + tr + "</tbody></table>";
+}
+
+/* ---------- 数据 ---------- */
+async function loadStats() {
+  const chip = $("#updChip");
+  try {
+    const s = await getJson("/auto/stats?days=7");
+    renderCards(s);
+    chip.className = "chip ok";
+    chip.textContent = "更新 " + hhmm() + " · 存活自动 " + (s.auto_active || 0) + " 条";
+    return s;
+  } catch (e) {
+    chip.className = "chip warn";
+    chip.textContent = "指标接口不可用";
+    $("#cards").innerHTML = '<div class="err">读 <code>/auto/stats</code> 失败：' + esc(e.message) + "</div>";
+    return null;
+  }
+}
+
+async function loadList() {
+  try {
+    const d = await getJson("/memories?status=active&auto=1&days=7&limit=200");
+    renderRows(Array.isArray(d.items) ? d.items : []);
+  } catch (e) {
+    $("#body").innerHTML = '<div class="err">读自动入库列表失败：' + esc(e.message) + "</div>";
+  }
+}
+
+async function load() {
+  msg("");
+  await Promise.all([loadStats(), loadList()]);
+}
+
+/* ---------- 撤销（两次点击） ---------- */
+const timers = {};
+function arm(btn) {
+  const id = btn.dataset.id;
+  if (btn.dataset.armed === "1") return true;
+  btn.dataset.armed = "1";
+  btn.textContent = "确认撤销";
+  btn.classList.add("armed");
+  clearTimeout(timers[id]);
+  timers[id] = setTimeout(() => {
+    btn.dataset.armed = "0";
+    btn.textContent = "撤销";
+    btn.classList.remove("armed");
+  }, 5000);
+  return false;
+}
+
+async function undo(id, btn) {
+  if (!arm(btn)) { msg("再点一次「确认撤销」（5 秒内有效）"); return; }
+  btn.disabled = true;
+  try {
+    await getJson("/memory/" + id + "/undo", { method: "POST" });
+    const tr = document.querySelector('#autoBody tr[data-id="' + id + '"]');
+    if (tr) { tr.classList.add("gone"); }
+    msg("已撤销 " + shortId(id) + "：archived（可恢复），卡片已重算");
+    loadStats();
+    // 行先变灰再移除；移完重拉一次列表，让「没有自动入库」的空状态正常出现
+    setTimeout(() => { if (tr) tr.remove(); loadList(); }, 700);
+  } catch (e) {
+    msg("撤销失败：" + e.message, true);
+    btn.disabled = false;
+    btn.dataset.armed = "0";
+    btn.textContent = "撤销";
+    btn.classList.remove("armed");
+  }
+}
+
+$("#body").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act=undo]");
+  if (b && !b.disabled) { undo(b.dataset.id, b); return; }
+  const t = e.target.closest(".txt");
+  if (t) t.classList.toggle("open");
+});
+
+$("#reloadBtn").addEventListener("click", load);
+load();
+</script>
+
+</body>
+</html>
