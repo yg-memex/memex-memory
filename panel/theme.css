@@ -1,0 +1,106 @@
+/* memex 浅色主题：只覆盖变量与少数硬编码组件；深色（无 data-theme）保持原样。 */
+:root[data-theme="light"]{
+  --bg:#f5f7fb; --panel:#ffffff; --panel2:#eef2f8; --card:rgba(255,255,255,.92);
+  --line:#e1e7f0; --line2:#cbd5e3; --edge:#7d8aa0;   /* edge=可聚焦控件边框，新增语义变量 */
+  --text:#141d2b; --ink:#141d2b; --fg:#141d2b;        /* 三族文字统一深 */
+  --dim:#4b5768; --muted:#616d82;
+  --accent:#0b6f96; --acc:#3451d1;
+  --dense:#0b6f96; --bm25:#965900; --act:#177245; --graph:#b4531f; --rr:#6b4fc4;
+  --facts:#0b6f96; --notes:#6b4fc4;
+  --ok:#177245; --warn:#8a5a00; --warnbg:rgba(138,90,0,.08); --bad:#b3261e;
+}
+/* 页面底（graph/explain/index 把 #04070c 写死在渐变里） */
+:root[data-theme="light"] body{
+  background:
+    radial-gradient(900px 420px at 78% -10%, rgba(11,111,150,.07), transparent 62%),
+    radial-gradient(700px 380px at 8% 8%, rgba(107,79,196,.05), transparent 60%),
+    var(--bg);
+  color:var(--text);
+}
+:root[data-theme="light"] body::before{
+  background-image:linear-gradient(rgba(20,29,43,.05) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(20,29,43,.05) 1px,transparent 1px);
+}
+:root[data-theme="light"] body::after{opacity:.2}
+/* 顶栏与胶囊 */
+:root[data-theme="light"] header{background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,255,255,0))}
+:root[data-theme="light"] header .tag,
+:root[data-theme="light"] .navlinks a,
+:root[data-theme="light"] .chips span{background:rgba(255,255,255,.7);border-color:var(--line2)}
+/* 写死的近白文字 → 深 */
+:root[data-theme="light"] .kv b,
+:root[data-theme="light"] .metrics b{color:#141d2b}
+:root[data-theme="light"] #tip{color:#4b5768;background:#fff;border-color:rgba(11,111,150,.35)}
+:root[data-theme="light"] #tip .hl{color:#141d2b}
+:root[data-theme="light"] h1,:root[data-theme="light"] h2,:root[data-theme="light"] h3{color:#141d2b}
+/* 主按钮：深色用深字#03131a压亮青；light 强调变深须翻白字 */
+:root[data-theme="light"] button.primary,
+:root[data-theme="light"] .btn.primary,
+:root[data-theme="light"] #go{background:var(--accent);color:#fff;border-color:var(--accent)}
+:root[data-theme="light"] button.primary:hover,
+:root[data-theme="light"] #go:hover{color:#fff;box-shadow:0 0 0 1px rgba(11,111,150,.25)}
+/* 控件底与边框 */
+:root[data-theme="light"] input,:root[data-theme="light"] textarea,:root[data-theme="light"] select{
+  background:#fff;color:var(--text);border-color:var(--edge)}
+:root[data-theme="light"] button{background:#fff;border-color:var(--edge);color:var(--dim)}
+:root[data-theme="light"] button.ghost{background:transparent}
+:root[data-theme="light"] button:hover{background:#eef2fa;border-color:#c2cdda}
+:root[data-theme="light"] .chip,:root[data-theme="light"] .btn{background:rgba(255,255,255,.7);border-color:var(--edge);color:var(--dim)}
+:root[data-theme="light"] .chip.on{color:#0b6f96;background:#e6f2f7;border-color:#9fcfdf}
+/* 卡片/表/侧栏/命中行/why */
+:root[data-theme="light"] .card,:root[data-theme="light"] .box,:root[data-theme="light"] table,
+:root[data-theme="light"] .side,:root[data-theme="light"] .panel{box-shadow:0 1px 2px rgba(20,30,50,.05)}
+:root[data-theme="light"] .hit{background:rgba(20,29,43,.03)}
+:root[data-theme="light"] .hit.on{background:rgba(11,111,150,.07);border-color:rgba(11,111,150,.45)}
+:root[data-theme="light"] .why{background:rgba(20,29,43,.04);border-left-color:rgba(11,111,150,.4)}
+:root[data-theme="light"] .mono,:root[data-theme="light"] .meta,:root[data-theme="light"] code{color:var(--dim)}
+:root[data-theme="light"] .empty{color:var(--dim)}
+:root[data-theme="light"] footer{color:#616d82}
+/* 错误/提示条：暗红底粉字 → 浅红底深红字 */
+:root[data-theme="light"] .err{color:#b3261e;background:rgba(179,38,30,.06);border-color:rgba(179,38,30,.3)}
+:root[data-theme="light"] #flash.bad{background:#fdeceb;border-color:rgba(179,38,30,.4);color:#a3281f}
+:root[data-theme="light"] #flash.ok{background:#e6f6ee;border-color:rgba(23,114,69,.4);color:#12603c}
+:root[data-theme="light"] .cconfirm{color:#a3281f;background:rgba(179,38,30,.06)}
+:root[data-theme="light"] .cconfirm button.solid{background:#b3261e;border-color:#b3261e;color:#fff}
+:root[data-theme="light"] .dropbox ul{color:#8a5a00}
+/* 语义按钮/徽章 */
+:root[data-theme="light"] button.ok,:root[data-theme="light"] .act.ok{color:#12603c;background:#e6f6ee;border-color:#bfe6d2}
+:root[data-theme="light"] button.bad,:root[data-theme="light"] .act.bad{color:#a3281f;background:#fdeceb;border-color:#f3c9c5}
+:root[data-theme="light"] .badge{background:#eef2fa;border-color:#d7dfea;color:#3b4759}
+:root[data-theme="light"] .badge.src{color:#5b3f86;background:#f1ecfa;border-color:#ded2f0}
+:root[data-theme="light"] .badge.imp{color:#7a5200;background:#fdf3dd;border-color:#efdcb0}
+/* explain 臂标签 pastel → 深 */
+:root[data-theme="light"] .arm.dense{color:#0b6f96;border-color:rgba(11,111,150,.4)}
+:root[data-theme="light"] .arm.bm25{color:#965900;border-color:rgba(150,89,0,.4)}
+:root[data-theme="light"] .arm.rr{color:#6b4fc4;border-color:rgba(107,79,196,.4)}
+/* graph 阅读器 */
+:root[data-theme="light"] #reader{background:rgba(20,29,43,.35)}
+:root[data-theme="light"] #reader .box{background:#fff;color:var(--text);border-color:rgba(11,111,150,.35);
+  box-shadow:0 1px 2px rgba(20,30,50,.06),0 24px 80px rgba(20,30,50,.18)}
+/* 切换按钮（固定右下，所有页共用） */
+#themeBtn{position:fixed;right:16px;bottom:16px;z-index:90;font:500 11px/1 var(--mono,monospace);
+  letter-spacing:.06em;padding:8px 11px;border-radius:2px;cursor:pointer;
+  background:var(--panel);color:var(--dim);border:1px solid var(--line2);opacity:.85}
+#themeBtn:hover{opacity:1;color:var(--accent);border-color:rgba(11,111,150,.45)}
+#themeBtn:focus-visible{outline:2px solid var(--edge,#7d8aa0);outline-offset:2px}
+
+/* ---- DSH 接入补充：审核页白话卡片的类（豆包交付时 main 上还是旧版，未覆盖） ---- */
+:root[data-theme="light"] .head{color:#141d2b}
+:root[data-theme="light"] .card .txt,
+:root[data-theme="light"] .txt{color:#1d2738}
+:root[data-theme="light"] .meta{color:#616d82}
+:root[data-theme="light"] .empty b{color:#141d2b}
+:root[data-theme="light"] .advice .b.ok{color:#177245;border-color:rgba(23,114,69,.35)}
+:root[data-theme="light"] .advice .b.warn{color:#8a5a00;border-color:rgba(138,90,0,.35)}
+:root[data-theme="light"] .advice .b.danger{color:#b3261e;border-color:rgba(179,38,30,.35)}
+:root[data-theme="light"] .advice .b{background:#fff}
+/* 顶部工具条：深色版把边框/底色调得很沉，浅色下要翻成浅底深字 */
+:root[data-theme="light"] header a.nav,
+:root[data-theme="light"] .navlinks a,
+:root[data-theme="light"] .navlinks a:visited{background:#ffffff;border-color:#cfd9e6;color:#23324a}
+:root[data-theme="light"] header a.nav:hover,
+:root[data-theme="light"] .navlinks a:hover{border-color:#0b6f96;color:#0b6f96}
+:root[data-theme="light"] #left .k,
+:root[data-theme="light"] #left .lbl,
+:root[data-theme="light"] .kv .k{color:#5b6678}
+:root[data-theme="light"] #hud{color:#5b6678}

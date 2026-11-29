@@ -152,6 +152,7 @@
   .usebtn:hover{border-color:var(--ok);color:var(--ok)}
   .tick{color:var(--ok);font-weight:650;font-size:11.5px;white-space:nowrap}
 </style>
+  <link rel="stylesheet" href="/panel/theme.css">
 </head>
 <body>
 <header style="position:relative">
@@ -946,5 +947,6 @@ document.querySelectorAll("#presets button").forEach((b) =>
 $("#form").addEventListener("submit", (e) => { e.preventDefault(); doRecall($("#q").value); });
 boot();
 </script>
+  <script src="/panel/theme.js"></script>
 </body>
 </html>

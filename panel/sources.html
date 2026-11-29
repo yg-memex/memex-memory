@@ -85,6 +85,7 @@
   footer{padding:0 20px 28px;max-width:1180px;color:var(--dim);font-size:11.5px;line-height:1.7}
   [hidden]{display:none!important}
 </style>
+  <link rel="stylesheet" href="/panel/theme.css">
 </head>
 <body>
 
@@ -402,5 +403,6 @@ loadRemind();
 // 60 秒自动刷一次（超过 60s 的旧数字比没有更误导）；标签页在后台时不刷
 setInterval(() => { if (!document.hidden) { load(); loadRemind(); } }, 60000);
 </script>
+  <script src="/panel/theme.js"></script>
 </body>
 </html>
