@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数字与边界 · memex</title>
+<link rel="stylesheet" href="/panel/theme.css">
+<style>
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.8 var(--sans)}
+  .wrap{max-width:860px;margin:0 auto;padding:48px 24px 80px}
+  h1{font:600 26px/1.3 var(--serif);margin:0 0 4px}
+  h1 small{font:500 10.5px/1 var(--mono);letter-spacing:.16em;color:var(--muted);margin-left:10px}
+  .lede{color:var(--dim);margin:0 0 26px}
+  .nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+  .nav a{font:500 11px/1 var(--mono);letter-spacing:.06em;color:var(--dim);border:1px solid var(--line);
+         border-radius:2px;padding:7px 10px;text-decoration:none}
+  .nav a:hover{color:var(--accent);border-color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:3px;padding:18px 20px;margin:0 0 14px}
+  h2{font:600 15px/1.4 var(--sans);margin:0 0 6px}
+  p{margin:0 0 8px;color:var(--dim)}
+  p b{color:var(--fg);font-weight:600}
+  code{font:12px/1.5 var(--mono);background:rgba(127,127,127,.12);padding:1px 5px;border-radius:2px}
+  .foot{color:var(--muted);font-size:12.5px;margin-top:28px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="nav">
+    <a href="/">召回面板</a>
+    <a href="/panel/start.html">三分钟上手</a>
+    <a href="/panel/audit.html">待批准</a>
+  </div>
+  <h1>数字与边界<small>MEMEX</small></h1>
+  <p class="lede">这一页只讲两件事：这个版本能做什么、做不到什么。数字都在 README 里，且都标了样本量与口径。</p>
+
+  <div class="card">
+    <h2>这个仓库不带我的私有金标</h2>
+    <p>公开版只带一个 13 条事实的合成 demo 库，用来保证 <code>python tools/check_all.py</code> 离线可跑。真实评测集（dev 120 / holdout 30 / 时间金标 44）在维护者本机，不随仓发布——所以这里没有可复现的「84.2%」。</p>
+  </div>
+
+  <div class="card">
+    <h2>能做什么</h2>
+    <p><b>记住并召回</b>：单文件 SQLite，四路召回 + 可选本地重排；每条答案能看到是哪一路、第几名。<br>
+       <b>写入分档</b>：显式记住直接入库；短事实 7 天撤销窗；导入/长文/疑似冲突进待批准。<br>
+       <b>可逆</b>：批准/驳回/撤销/沉底都只改状态，不删原文；有变更流水。</p>
+  </div>
+
+  <div class="card">
+    <h2>做不到什么</h2>
+    <p>不做多租户与云同步；不做 LLM 自动改写原文（只给整理建议）；不保证跨机器实时一致；<br>
+       中文以外的语义检索效果未系统测过；大库（十万级）未验证。</p>
+  </div>
+
+  <div class="card">
+    <h2>数字怎么读</h2>
+    <p>README 里的数字都写了集合、口径（<code>--scope none</code>）、样本量。小于 5pt 的差异一律当噪声——120 条样本的 95% 置信区间约 ±6.6pt。</p>
+  </div>
+
+  <div class="foot">memex · v0.1.0 · 本地优先，数据不出本机</div>
+</div>
+<script src="/panel/theme.js"></script>
+</body>
+</html>
