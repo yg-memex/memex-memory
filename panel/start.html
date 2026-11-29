@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三分钟上手 · memex</title>
+<style>
+  :root{
+    --bg:#070b12; --panel:#0b111c; --line:#1e2638; --line2:#2a3142;
+    --text:#e7ecf5; --dim:#8b93a7; --muted:#666f85; --accent:#57e0ff;
+    --serif:"Noto Serif SC","Songti SC",Georgia,serif;
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"Cascadia Mono","JetBrains Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:
+      radial-gradient(900px 420px at 78% -10%, rgba(87,224,255,.10), transparent 62%),
+      radial-gradient(700px 380px at 8% 8%, rgba(167,139,250,.07), transparent 60%),
+      var(--bg);
+    color:var(--text);font:15px/1.85 var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:880px;margin:0 auto;padding:54px 26px 90px}
+  h1{font:600 30px/1.25 var(--serif);letter-spacing:.01em;margin:0 0 6px}
+  h1 small{font:500 11px/1 var(--mono);letter-spacing:.16em;color:var(--muted);margin-left:12px;vertical-align:3px}
+  .lede{color:var(--dim);margin:0 0 6px;font-size:15.5px}
+  .lede b{color:var(--text);font-weight:600}
+  .rule{height:1px;background:var(--line);margin:26px 0 30px}
+
+  .step{display:grid;grid-template-columns:56px 1fr;gap:20px;margin:0 0 30px}
+  .no{font:500 30px/1 var(--serif);color:var(--accent);opacity:.85;padding-top:2px}
+  .step h2{font:600 18px/1.4 var(--sans);margin:0 0 4px}
+  .step p{margin:0 0 12px;color:var(--dim);font-size:14px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:14px}
+  textarea,input[type=text]{
+    width:100%;background:#080d16;border:1px solid var(--line2);border-radius:2px;
+    color:var(--text);font:14px/1.7 var(--sans);padding:10px 12px;resize:vertical;outline:none
+  }
+  textarea:focus,input:focus{border-color:rgba(87,224,255,.5)}
+  .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  button{
+    font:600 13px/1 var(--sans);color:#04121a;background:var(--accent);
+    border:0;border-radius:2px;padding:11px 18px;cursor:pointer
+  }
+  button.ghost{background:transparent;color:var(--dim);border:1px solid var(--line2);font-weight:500}
+  button:disabled{opacity:.5;cursor:default}
+  .out{margin-top:12px;font-size:13.5px;color:var(--dim);min-height:22px}
+  .out b{color:var(--text)}
+  .hit{border-top:1px solid var(--line);padding:9px 0;font-size:13.5px}
+  .hit:first-child{border-top:0}
+  .hit .s{color:var(--accent);font-family:var(--mono);font-size:12px;margin-right:8px}
+  .ok{color:#5ee6a8}
+  .warn{color:#ffcf6b}
+  a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(87,224,255,.3)}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:4px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font:500 10.5px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+  td b{font-weight:600}
+  .foot{margin-top:36px;color:var(--muted);font-size:12.5px}
+  .nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+  .nav a{font:500 11px/1 var(--mono);letter-spacing:.06em;color:var(--dim);border:1px solid var(--line);
+         border-radius:2px;padding:7px 10px;text-decoration:none}
+  .nav a:hover{color:var(--accent);border-color:rgba(87,224,255,.45)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="nav">
+    <a href="/">召回面板</a>
+    <a href="/panel/audit.html">待批准</a>
+    <a href="/panel/import.html">导入笔记</a>
+    <a href="/panel/proposals.html">整理建议</a>
+  </div>
+
+  <h1>三分钟上手<small>MEMEX</small></h1>
+  <p class="lede">memex 是你自己的<b>记忆库</b>：你记过的东西存在本机一个文件里；AI 回答前会先来查它，<b>每条答案都能看到依据</b>。不用注册、不联网也能跑。</p>
+
+  <div class="rule"></div>
+
+  <div class="step">
+    <div class="no">01</div>
+    <div>
+      <h2>先记一条，看看它长什么样</h2>
+      <p>写一句你希望 AI 以后都记得的事。比如「我的项目都放在 D 盘，不要放 C 盘」。</p>
+      <div class="box">
+        <textarea id="mtext" rows="2" placeholder="例：我的项目都放 D 盘，不堆 C 盘。"></textarea>
+        <div class="row">
+          <button id="mbtn">记下来</button>
+          <span class="out" id="mout"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="no">02</div>
+    <div>
+      <h2>再问一句，看它找不找得到</h2>
+      <p>用平常的话问就行，不用关键词。「我项目放哪」这种问法就够。</p>
+      <div class="box">
+        <input type="text" id="q" placeholder="例：我的项目放哪？">
+        <div class="row">
+          <button id="qbtn">问一下</button>
+          <a href="/panel/explain.html" style="font-size:13px">看完整解释 →</a>
+          <span class="out" id="qout"></span>
+        </div>
+        <div id="qres"></div>
+        <div class="row" id="presets" style="gap:6px;margin-top:6px">
+          <span style="font:500 10.5px/1 var(--mono);color:var(--muted);letter-spacing:.06em">demo 库自带的问题：</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="no">03</div>
+    <div>
+      <h2>搞不懂的词，看这张表</h2>
+      <p>面板上那些名词，其实说的是同一件小事。</p>
+      <table>
+        <tr><th style="width:150px">你会看到</th><th>意思</th></tr>
+        <tr><td><b>记忆</b> / 条目</td><td>一条你记过的事。可能是一句话，也可能是一篇笔记的一段。</td></tr>
+        <tr><td><b>召回</b></td><td>你问一句，它从库里挑出最相关的几条。挑错了就是「没召回」。</td></tr>
+        <tr><td><b>待批准</b></td><td>不确定该不该收的（整篇笔记、长文、和旧记忆很像的），先放这里等你点。</td></tr>
+        <tr><td><b>自动收录</b></td><td>短事实被直接收进来，7 天内点「撤销」就能退回。</td></tr>
+        <tr><td><b>沉底</b></td><td>很久没被用到、又不重要的条目先收起来，问到时还能唤醒，原文不删。</td></tr>
+        <tr><td><b>core</b></td><td>每次开新对话都会带上的一小段（≤1200 字），放你的硬规则和长期偏好。</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="no">04</div>
+    <div>
+      <h2>日常只有三件事</h2>
+      <p>① 想让它记住，就说「记住……」；② 想查旧事，直接问；③ 它答完，点一下「这条用上了」，下次会更准。</p>
+      <p style="margin-top:8px">其余页面是给维护者看的诊断视图——<a href="/">召回面板</a> 能看到每条答案为什么被选中，<a href="/panel/audit.html">待批准</a> 是你唯一需要定期看一眼的地方。</p>
+    </div>
+  </div>
+
+  <div class="foot">memex · 本地单文件记忆库 · 无需账号，数据不出本机</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const PRESETS = ["alice 的编辑器", "how does alice prefer messages", "alice 的数据放在哪"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const j = async (url, opt) => {
+  const r = await fetch(url, opt);
+  const t = await r.text();
+  let d; try { d = JSON.parse(t); } catch { throw new Error("服务没启动？" + r.status); }
+  if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+  return d;
+};
+
+$("#mbtn").onclick = async () => {
+  const text = $("#mtext").value.trim();
+  if (!text) { $("#mout").textContent = "先写一句。"; return; }
+  $("#mbtn").disabled = true; $("#mout").textContent = "写入中…";
+  try {
+    const d = await j("/remember", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text, scope: "facts", kind: "fact", source: "panel", explicit: true})
+    });
+    const st = d.status || d.result?.status || "active";
+    $("#mout").innerHTML = st === "active"
+      ? `<span class="ok">已记下</span>。7 天内可以在 <a href="/panel/audit.html">待批准/审核</a> 或 <a href="/panel/auto.html">自动收录</a> 里撤销。`
+      : `<span class="warn">进了待批准</span>（${esc(d.review || "需要你确认")}）。去 <a href="/panel/audit.html">待批准</a> 看一眼。`;
+  } catch (e) {
+    const m = String(e.message || "");
+    $("#mout").innerHTML = /10061|urlopen|URLError/i.test(m)
+      ? `<span class="warn">这条要先算向量</span>，本机还没有 embedding 服务。按 README「快速开始」第 2 步起 Ollama，或设 <code>MEMEX_EMBED_BASE</code> 指向一个 OpenAI 兼容端点。`
+      : `<span class="warn">${esc(m)}</span>`;
+  }
+  finally { $("#mbtn").disabled = false; }
+};
+
+for (const q of PRESETS) {
+  const b = document.createElement("button");
+  b.className = "ghost"; b.style.padding = "7px 10px"; b.style.fontSize = "12px";
+  b.textContent = q;
+  b.onclick = () => { $("#q").value = q; $("#qbtn").click(); };
+  $("#presets").appendChild(b);
+}
+
+$("#qbtn").onclick = async () => {
+  const q = $("#q").value.trim();
+  if (!q) { $("#qout").textContent = "先写一句要问的。"; return; }
+  $("#qbtn").disabled = true; $("#qout").textContent = "在找…"; $("#qres").innerHTML = "";
+  try {
+    const d = await j("/recall", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({q, k: 3})
+    });
+    const hits = d.hits || [];
+    $("#qout").textContent = hits.length ? `找到 ${hits.length} 条：` : "没找到。换个说法，或先去记一条。";
+    $("#qres").innerHTML = hits.map(h => `
+      <div class="hit"><span class="s">${h.score != null ? Number(h.score).toFixed(2) : ""}</span>
+      ${esc((h.text || "").slice(0, 110))}${(h.text || "").length > 110 ? "…" : ""}</div>`).join("");
+  } catch (e) {
+    const m = String(e.message || "");
+    $("#qout").innerHTML = /10061|urlopen|URLError/i.test(m)
+      ? `<span class="warn">问句也要先算向量</span>，本机还没有 embedding 服务；或点下面的 demo 问题，库里已经算好了。`
+      : `<span class="warn">${esc(m)}</span>`;
+  }
+  finally { $("#qbtn").disabled = false; }
+};
+</script>
+</body>
+</html>
