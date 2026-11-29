@@ -49,7 +49,7 @@ def main() -> int:
     print(("  PASS" if ok else "  FAIL") + " compileall")
 
     print("[2] tests")
-    for name in ("test_stats.py", "test_core.py"):
+    for name in ("test_stats.py", "test_core.py", "test_distill.py", "test_auto_lane.py"):
         fails += run_test(ROOT / "tests" / name) != 0
 
     print("[3] schema 迁移幂等")
