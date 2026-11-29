@@ -9,3 +9,5 @@ logs/
 _shot.db
 _shot.db-*
 .edges/
+demo/*.db-shm
+demo/*.db-wal
